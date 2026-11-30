@@ -40,6 +40,43 @@ export interface DirectoryFilters {
   paymentsEnabled: boolean;
 }
 
+/** One expert as a signed-out visitor sees them (GET /directory/guest). The database masks it: initials for the name, a cut bio, and no headline, location, slug or user id. */
+export interface GuestExpertCard {
+  /** Opaque one-way id: stable for a preview link, impossible to turn back into a user id or slug. */
+  ref: string;
+  /** "A.R." from the name. */
+  initials: string;
+  /** The expert's photo: the same public file link a signed-in card shows. */
+  photoUrl?: string;
+  /** The first part of the bio, cut by the database (never the whole text), or absent. */
+  teaser?: string;
+  bookable: boolean;
+  engagement?: "PROVIDER" | "COMMUNITY";
+  status: ExpertStatus;
+  skills: string[];
+  domains: string[];
+  fromPriceMinor?: number;
+  nextSlotAt?: string;
+  rating?: { average: number; count: number };
+}
+
+/** GET /directory/guest/:ref: a teaser page. Counts say what sits behind the sign-in; the contents are never sent. */
+export interface GuestExpertProfile extends GuestExpertCard {
+  services: { title: string; durationMin: number; priceMinor: number }[];
+  careerCount: number;
+  educationCount: number;
+  reviewCount: number;
+  paymentsEnabled: boolean;
+}
+
+export interface GuestDirectoryList {
+  items: GuestExpertCard[];
+  hasMore: boolean;
+  total: number;
+  bookable: number;
+  paymentsEnabled: boolean;
+}
+
 export interface DirectoryList {
   items: ExpertCard[];
   hasMore: boolean;
