@@ -20,7 +20,13 @@ export function ExpertPublicView({
   preview = false,
   banner,
   rescue,
+  signInHref = "/sign-in",
+  guest = false,
 }: {
+  /** Where "Sign in" leads (the guest teaser sends people back to the directory afterwards). */
+  signInHref?: string;
+  /** The signed-out teaser: the name is just initials, the headline and place are blurred placeholders, and nothing can be shared. */
+  guest?: boolean;
   e: PublicExpert;
   session: { userId: string } | null;
   preview?: boolean;
@@ -34,7 +40,7 @@ export function ExpertPublicView({
   const next = e.services.map((s) => s.nextSlotAt).filter((x): x is string => !!x).sort()[0] ?? null;
   const nextLabel = next ? `${fmtDay(next)} · ${fmtTime(next)}` : null;
   const from = e.services.length ? Math.min(...e.services.map((s) => s.priceMinor)) : 0;
-  const bookHref = preview ? "/profile/preview" : session ? `/book/${e.userId}` : "/sign-in";
+  const bookHref = preview ? "/profile/preview" : session ? `/book/${e.userId}` : signInHref;
   const priceText = (minor: number) => (minor === 0 ? "Free" : rupees(minor));
   const duration = (m: number) => (m === 60 ? "1 hr" : `${m} min`);
 
@@ -46,7 +52,7 @@ export function ExpertPublicView({
     price: priceText(s.priceMinor),
     free: s.priceMinor === 0,
     next: rescue?.serviceId === s.id ? "Your payment is safe. Nothing to pay." : s.nextSlotAt ? `Next: ${fmtDay(s.nextSlotAt)} · ${fmtTime(s.nextSlotAt)}` : null,
-    href: rescue?.serviceId === s.id ? rescue.href : preview ? "/profile/preview" : session ? `/book/${e.userId}?service=${s.id}` : "/sign-in",
+    href: rescue?.serviceId === s.id ? rescue.href : preview ? "/profile/preview" : session ? `/book/${e.userId}?service=${s.id}` : signInHref,
     cta: rescue?.serviceId === s.id ? "Continue" : preview || session ? "Book" : "Sign in",
   }));
 
@@ -76,11 +82,11 @@ export function ExpertPublicView({
       ) : (
         <span className="bg-bg-light text-text-secondary text-small rounded-sm px-4 py-2.5 font-bold">Not accepting bookings</span>
       )}
-      <ShareButton title={`${e.name} on GCODE`} />
+      {!guest && <ShareButton title={`${e.name} on GCODE`} />}
     </>
   );
 
-  const orgs = [e.career[0]?.org, e.education[0]?.institution].filter((x): x is string => !!x);
+  const orgs = guest ? [] : [e.career[0]?.org, e.education[0]?.institution].filter((x): x is string => !!x);
   const none = { owner: false, editHref: "" } as const;
 
   return (
@@ -99,6 +105,7 @@ export function ExpertPublicView({
             orgs={orgs}
             rating={e.rating}
             actions={actions}
+            guest={guest}
           />
           <Section title="About" has={!!(e.pitch || e.bio)} prompt="" {...none}>
             <AboutText pitch={e.pitch} bio={e.bio} />

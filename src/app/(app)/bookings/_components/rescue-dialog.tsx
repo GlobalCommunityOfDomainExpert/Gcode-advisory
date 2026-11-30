@@ -6,7 +6,7 @@ import { Button, Icon, Spinner } from "@/components/atoms";
 import { Banner, Modal } from "@/components/molecules";
 import { RescueConfirm, type RescuePick } from "./rescue-confirm";
 import { RescuePicker } from "./rescue-picker";
-import { ExpertCardView } from "../../directory/_components/expert-card";
+import { ExpertCardView } from "../../../(public)/directory/_components/expert-card";
 import { rescueExpertCard } from "@/lib/booking/rescue";
 import { cn } from "@/lib/cn";
 import { focusRing } from "@/lib/ui";

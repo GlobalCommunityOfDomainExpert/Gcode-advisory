@@ -1,8 +1,11 @@
 import { cookies } from "next/headers";
 import { isProd } from "./env";
 
-/** `__Host-` pins the cookie to this exact host: Secure, path "/", no Domain. Plain-http local dev can't set it. */
-const SESSION_COOKIE = isProd ? "__Host-gcode_session" : "gcode_session";
+/**
+ * One session for all of GCODE: gcode.in's sign-in, /events and /advisory share this cookie (same host, path "/").
+ * The token is AUTH_PKG's format whichever app issued it, and ORDS verifies it on every call.
+ */
+const SESSION_COOKIE = "gcode_session";
 const MAX_AGE = 60 * 60 * 24 * 7;
 
 export interface Session {
@@ -28,7 +31,8 @@ function decode(token: string): Claims | null {
     return {
       userId: String(payload.sub),
       roleName: typeof payload.role === "string" ? payload.role : "NONE",
-      fullName: typeof payload.full_name === "string" ? payload.full_name : "",
+      // AUTH_PKG writes `full_name`; tokens from gcode.in's sign-in carry it too, plus `name`.
+      fullName: typeof payload.full_name === "string" ? payload.full_name : typeof payload.name === "string" ? payload.name : "",
       email: typeof payload.email === "string" ? payload.email : undefined,
       exp: typeof payload.exp === "number" ? payload.exp : undefined,
     };

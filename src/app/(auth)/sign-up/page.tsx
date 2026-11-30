@@ -4,6 +4,7 @@ import { getSession } from "@/lib/server/session";
 import { getTicket } from "@/lib/server/ticket";
 import { maskEmail } from "@/lib/auth/validators";
 import { safeRedirect } from "@/lib/auth/safe-redirect";
+import { sharedAuthHref } from "@/lib/server/env";
 import { ROLE_BY_NAME } from "@/lib/profile/types";
 import { SignUpFlow } from "../_components/sign-up-flow";
 import { NoAdvisoryRole } from "../_components/no-advisory-role";
@@ -21,6 +22,9 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
 
   // The signed ticket says how far this person got, so a refresh resumes at the right step.
   const ticket = await getTicket();
+  // Nobody mid sign-up here: create the account on gcode.in's shared sign-up instead, when it is configured.
+  const shared = ticket ? null : sharedAuthHref("sign-up", redirectTo);
+  if (shared) redirect(shared);
   return (
     <SignUpFlow
       initialStep={ticket ? (ticket.stage === "verified" ? 2 : 1) : 0}

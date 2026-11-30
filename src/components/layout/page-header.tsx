@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Icon, SectionLabel } from "@/components/atoms";
@@ -61,11 +62,12 @@ export function PageHeader({
 
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a
+    // next/link adds the app's base path (/advisory); a plain <a href="/directory"> would leave the app
+    <Link
       href={href}
       className="text-small text-text-secondary hover:text-text-primary focus-visible:ring-primary mb-1.5 inline-flex items-center gap-1 rounded-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
     >
       <Icon icon={ArrowLeft} size="sm" /> {children}
-    </a>
+    </Link>
   );
 }

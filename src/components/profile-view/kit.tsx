@@ -4,6 +4,7 @@ import { ReactNode } from "react";
 import { ArrowRight, BadgeCheck, CalendarDays, Clock, MapPin, Pencil, Plus, ShieldCheck, Sparkles, Star, Video, ChevronRight } from "lucide-react";
 import { Avatar, ButtonLink } from "@/components/atoms";
 import { initials } from "@/lib/initials";
+import { PLACEHOLDER } from "@/lib/booking/guest";
 
 /**
  * The building blocks of the profile view and the public page, from the wireframe's profile kit
@@ -240,17 +241,23 @@ export interface IntroProps {
   /** Average and count of ratings; nothing is shown when there are none. */
   rating?: { average: number; count: number } | null;
   actions: ReactNode;
+  /** A signed-out visitor's teaser: `name` is just the initials; the headline and place are blurred placeholders. */
+  guest?: boolean;
 }
 
 /** The photo-forward intro card: tinted cover, round portrait, name with the verified tick, meta line, status pills, actions. */
-export function Intro({ name, headline, location, photoUrl, roleLabel, availability, engagement, orgs, editHref, rating, actions }: IntroProps) {
+export function Intro({ name, headline, location, photoUrl, roleLabel, availability, engagement, orgs, editHref, rating, actions, guest }: IntroProps) {
   return (
     <ProfileCard>
       <Cover name={name} className="h-28 rounded-t-md" />
       <div className="px-6 pb-7 sm:px-8">
         <div className="flex items-start justify-between">
           <div className="relative z-10 -mt-14 shrink-0">
-            <Avatar alt={name} src={photoUrl ?? undefined} sizeClassName="size-28" fillClassName="ring-4 ring-surface-light shadow-sm" />
+            {guest && !photoUrl ? (
+              <span className="bg-bg-light text-display text-primary grid size-28 place-items-center rounded-full font-extrabold shadow-sm ring-4 ring-surface-light">{name}</span>
+            ) : (
+              <Avatar alt={name} src={photoUrl ?? undefined} sizeClassName="size-28" fillClassName="ring-4 ring-surface-light shadow-sm" />
+            )}
           </div>
           {editHref && (
             <Link href={editHref} aria-label="Edit intro" className="text-text-secondary hover:bg-bg-light focus-visible:ring-primary mt-3 -mr-2 grid size-9 place-items-center rounded-sm transition-colors focus-visible:ring-2 focus-visible:outline-none">
@@ -264,7 +271,11 @@ export function Intro({ name, headline, location, photoUrl, roleLabel, availabil
               {name}
               <BadgeCheck className="text-primary size-6" aria-label="Email verified" />
             </h1>
-            {headline && <p className="text-large text-text-secondary mt-1">{headline}</p>}
+            {guest ? (
+              <p aria-hidden="true" className="text-large text-text-secondary mt-1 blur-[6px] select-none">{PLACEHOLDER.headline}</p>
+            ) : (
+              headline && <p className="text-large text-text-secondary mt-1">{headline}</p>
+            )}
             {rating && (
               <p className="text-body text-text-primary mt-1 flex items-center gap-1.5 font-semibold" aria-label={`Rated ${rating.average} out of 5 from ${rating.count} rating${rating.count > 1 ? "s" : ""}`}>
                 <Star className="text-warning size-4 fill-current" aria-hidden />
@@ -273,11 +284,18 @@ export function Intro({ name, headline, location, photoUrl, roleLabel, availabil
               </p>
             )}
             <p className="text-small text-text-secondary mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-              {location && (
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="size-3.5" aria-hidden="true" />
-                  {location}
+              {guest ? (
+                <span aria-hidden="true" className="inline-flex items-center gap-1.5 blur-[5px] select-none">
+                  <MapPin className="size-3.5" />
+                  {PLACEHOLDER.location}
                 </span>
+              ) : (
+                location && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="size-3.5" aria-hidden="true" />
+                    {location}
+                  </span>
+                )
               )}
               <span className="inline-flex items-center gap-1.5">
                 <BadgeCheck className="text-primary size-3.5" aria-hidden="true" />

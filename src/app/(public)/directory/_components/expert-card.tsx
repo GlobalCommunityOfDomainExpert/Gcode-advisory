@@ -6,6 +6,7 @@ import { Cover } from "@/components/profile-view/cover";
 import type { ExpertCard } from "@/lib/booking/types";
 import { fmtDay, fmtTime, rupees } from "@/lib/booking/time";
 import { cn } from "@/lib/cn";
+import { GUEST_SIGN_IN, PLACEHOLDER } from "@/lib/booking/guest";
 
 /**
  * One expert in the directory. "Book" appears only on experts who can be booked. Everyone else gets an honest status
@@ -19,8 +20,11 @@ export function ExpertCardView({
   highlight,
   selected,
   newTab,
+  guest,
 }: {
   expert: ExpertCard;
+  /** A signed-out visitor: the name is just initials, the headline and place are blurred placeholders, the card opens the teaser page and Book leads to sign-in. */
+  guest?: boolean;
   paymentsEnabled: boolean;
   /** Replaces the price and Book row (the rescue flow shows "same price" and the time picker there). Put anything clickable in `relative z-10`. */
   footer?: ReactNode;
@@ -51,7 +55,11 @@ export function ExpertCardView({
       )}
     >
       <Cover name={expert.name} className="grid h-44 place-items-center">
-        <Avatar src={expert.photoUrl ?? undefined} alt={expert.name} sizeClassName="size-24" fillClassName="ring-4 ring-white shadow-lg" />
+        {guest && !expert.photoUrl ? (
+          <span className="bg-surface-light text-heading text-primary grid size-24 place-items-center rounded-full font-extrabold shadow-lg ring-4 ring-white">{expert.name}</span>
+        ) : (
+          <Avatar src={expert.photoUrl ?? undefined} alt={expert.name} sizeClassName="size-24" fillClassName="ring-4 ring-white shadow-lg" />
+        )}
         {expert.bookable && !footer && (
           <span className={`${freeOnly ? "bg-success" : "bg-primary"} text-small absolute bottom-3 left-3 rounded-sm px-2 py-0.5 font-medium text-white`}>
             {freeOnly ? "Free sessions" : "Paid sessions"}
@@ -62,11 +70,15 @@ export function ExpertCardView({
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div>
           <h3 className="text-large text-text-primary leading-snug font-bold">
-            <Link href={`/experts/${expert.slug}`} {...(newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="hover:underline focus-visible:underline after:absolute after:inset-0 after:content-['']">
+            <Link href={guest ? `/directory/preview/${expert.slug}` : `/experts/${expert.slug}`} {...(newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="hover:underline focus-visible:underline after:absolute after:inset-0 after:content-['']">
               {expert.name}
             </Link>
           </h3>
-          {expert.headline && <p className="text-small text-text-secondary truncate">{expert.headline}</p>}
+          {guest ? (
+            <p aria-hidden="true" className="text-small text-text-secondary truncate blur-[5px] select-none">{PLACEHOLDER.headline}</p>
+          ) : (
+            expert.headline && <p className="text-small text-text-secondary truncate">{expert.headline}</p>
+          )}
           {expert.rating && (
             <p className="text-small text-text-primary mt-1 flex items-center gap-1.5 font-semibold" aria-label={`Rated ${expert.rating.average} out of 5 from ${expert.rating.count} rating${expert.rating.count > 1 ? "s" : ""}`}>
               <Icon icon={Star} size="sm" className="text-warning size-3.5! fill-current" />
@@ -74,11 +86,18 @@ export function ExpertCardView({
               <span className="text-text-secondary font-normal">({expert.rating.count})</span>
             </p>
           )}
-          {expert.location && (
-            <p className="text-small text-text-secondary mt-1 flex items-center gap-1.5">
+          {guest ? (
+            <p aria-hidden="true" className="text-small text-text-secondary mt-1 flex items-center gap-1.5 blur-[5px] select-none">
               <Icon icon={MapPin} size="sm" className="size-3.5!" />
-              {expert.location}
+              {PLACEHOLDER.location}
             </p>
+          ) : (
+            expert.location && (
+              <p className="text-small text-text-secondary mt-1 flex items-center gap-1.5">
+                <Icon icon={MapPin} size="sm" className="size-3.5!" />
+                {expert.location}
+              </p>
+            )
           )}
         </div>
 
@@ -93,7 +112,9 @@ export function ExpertCardView({
           </div>
         )}
 
-        {expert.bio && <p className="text-small text-text-secondary line-clamp-2">{expert.bio}</p>}
+        {expert.bio && (
+          <p className={cn("text-small text-text-secondary line-clamp-2", guest && "[mask-image:linear-gradient(to_right,black_55%,transparent_100%)]")}>{expert.bio}</p>
+        )}
 
         {expert.bookable ? (
           <p className="text-small text-success flex items-center gap-2 font-medium">
@@ -123,7 +144,7 @@ export function ExpertCardView({
                   </p>
                 )}
               </div>
-              <ButtonLink href={`/book/${expert.userId}`} size="sm" className="relative z-10" aria-label={`Book a session with ${expert.name}`}>
+              <ButtonLink href={guest ? GUEST_SIGN_IN : `/book/${expert.userId}`} size="sm" className="relative z-10" aria-label={guest ? "Sign in to book this expert" : `Book a session with ${expert.name}`}>
                 Book
               </ButtonLink>
             </>
