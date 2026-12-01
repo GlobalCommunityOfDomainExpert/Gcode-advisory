@@ -1,5 +1,5 @@
 import { clientIp, fail, isResponse, json, limited, readJson, str } from "@/lib/server/guard";
-import { ords } from "@/lib/server/ords";
+import { authBackend } from "@/lib/server/auth-backend";
 import { passwordForBackend } from "@/lib/server/password";
 import { authSecret } from "@/lib/server/env";
 import { setTicket } from "@/lib/server/ticket";
@@ -35,9 +35,7 @@ export async function POST(request: Request) {
   if (blocked) return blocked;
 
   // The backend answers { message } only: the account row is created later, when a role is chosen.
-  const result = await ords<{ message?: string }>("/auth/sign-up", {
-    body: { email, full_name: fullName, phone, password: passwordForBackend(password) },
-  });
+  const result = await authBackend.signUp({ email, fullName, phone, passwordHash: passwordForBackend(password) });
 
   if (!result.ok) {
     // Naming the clash tells a visitor the email is registered. The sign-up form needs it to be usable, so it is

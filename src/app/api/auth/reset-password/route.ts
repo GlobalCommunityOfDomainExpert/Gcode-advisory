@@ -1,5 +1,5 @@
 import { clientIp, fail, isResponse, json, limited, readJson, str } from "@/lib/server/guard";
-import { ords } from "@/lib/server/ords";
+import { authBackend } from "@/lib/server/auth-backend";
 import { passwordForBackend } from "@/lib/server/password";
 import { isPasswordValid } from "@/lib/auth/password-rules";
 import { isResetToken } from "@/lib/auth/validators";
@@ -19,9 +19,7 @@ export async function POST(request: Request) {
   ]);
   if (blocked) return blocked;
 
-  const result = await ords("/auth/reset-password", {
-    body: { token, new_password: passwordForBackend(password) },
-  });
+  const result = await authBackend.resetPassword(token, passwordForBackend(password));
   if (!result.ok) {
     return result.status === 502
       ? fail("Could not reset your password right now. Please try again.", 502)

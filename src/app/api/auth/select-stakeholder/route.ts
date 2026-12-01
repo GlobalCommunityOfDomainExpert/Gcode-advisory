@@ -1,5 +1,5 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
-import { ords } from "@/lib/server/ords";
+import { authBackend } from "@/lib/server/auth-backend";
 import { setSession } from "@/lib/server/session";
 import { clearTicket, getTicket } from "@/lib/server/ticket";
 import { isSignUpRole } from "@/lib/auth/validators";
@@ -18,9 +18,7 @@ export async function POST(request: Request) {
   const blocked = limited([[`role:acct:${ticket.email}`, 10, 10 * 60]]);
   if (blocked) return blocked;
 
-  const result = await ords<{ token?: string }>("/auth/select-stakeholder", {
-    body: { email: ticket.email, role_name: body.role },
-  });
+  const result = await authBackend.selectStakeholder(ticket.email, body.role);
   if (!result.ok || !result.data.token) return fail("Could not complete setup. Please try again.", 502);
 
   if (!(await setSession(result.data.token))) return fail("Could not start your session. Please sign in.", 502);

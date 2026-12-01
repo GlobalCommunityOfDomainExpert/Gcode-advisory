@@ -15,6 +15,12 @@ export function ordsBaseUrl(): string {
   return required("ORDS_BASE_URL").replace(/\/+$/, "");
 }
 
+/**
+ * DB_DIRECT=true: the handlers ported in src/server/db run against the database through node-oracledb (DB_USER, DB_PASSWORD,
+ * DB_CONNECT_STRING, …) instead of through ORDS. Off by default; anything not ported (sign-in and the other AUTH_PKG calls) always uses ORDS.
+ */
+export const directDb = () => process.env.DB_DIRECT === "true";
+
 /** Signs the onboarding ticket cookie. At least 32 characters. */
 export function authSecret(): string {
   const secret = required("AUTH_SECRET");
