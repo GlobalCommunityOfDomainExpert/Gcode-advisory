@@ -74,7 +74,7 @@ export default async function ProfileViewPage() {
   const name = (isOrg ? f("instName") : role === "startup" ? f("startupName") : f("fullName")) || (isOrg ? "Your institute" : role === "startup" ? "Your startup" : "Your name");
   const headline = isOrg ? f("instType") : isPerson ? f("currentTitle") : role === "startup" ? "Startup / MSME" : "";
   const photo = doc.files.photo?.url ?? doc.files.logo?.url;
-  const publicUrl = doc.publicSlug ? `${siteUrl()}/experts/${doc.publicSlug}` : null;
+  const publicUrl = doc.publicSlug ? `${await siteUrl()}/experts/${doc.publicSlug}` : null;
 
   const career = doc.lists.career.filter((c) => clean(c.title));
   const education = doc.lists.education.filter((e) => clean(e.institution));

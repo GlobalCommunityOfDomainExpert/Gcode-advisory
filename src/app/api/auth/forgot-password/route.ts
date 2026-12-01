@@ -16,9 +16,9 @@ export async function POST(request: Request) {
   ]);
   if (blocked) return blocked;
 
-  // The link in the email is built from our configured origin, never from a client value or the Host header,
+  // The link's origin is one of our own sites (siteOrigin only accepts allowed origins), never a raw client value,
   // so an attacker can't make a victim's reset email point at a look-alike site.
-  await ords("/auth/forgot-password", { body: { email, origin: siteUrl() } });
+  await ords("/auth/forgot-password", { body: { email, origin: await siteUrl() } });
 
   // Same answer whether or not the address has an account, and whether or not the send worked.
   return json({ ok: true });

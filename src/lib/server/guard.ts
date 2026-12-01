@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { siteOrigin } from "./env";
+import { isAllowedOrigin } from "./env";
 import { hit, type LimitResult } from "./rate-limit";
 
 const DEFAULT_MAX_BODY_BYTES = 8 * 1024;
@@ -30,16 +30,19 @@ export function limited(rules: [key: string, max: number, windowSeconds: number]
   return null;
 }
 
-/** Same-origin only: the Origin header must be this site and Sec-Fetch-Site must not say cross-site. */
+/**
+ * Same-origin only: the Origin header must be a site Advisory is served on (see isAllowedOrigin), and Sec-Fetch-Site,
+ * which the browser sets and pages can't change, must not say cross-site.
+ */
 export function checkOrigin(request: Request): NextResponse | null {
   const origin = request.headers.get("origin");
   const fetchSite = request.headers.get("sec-fetch-site");
-  return origin !== siteOrigin() || (fetchSite && fetchSite !== "same-origin") ? fail("Request blocked.", 403) : null;
+  return !isAllowedOrigin(origin) || (fetchSite && fetchSite !== "same-origin") ? fail("Request blocked.", 403) : null;
 }
 
 /**
  * Gate for every state-changing auth request, run before anything else:
- *  - same-origin only: the Origin header must be this site and Sec-Fetch-Site must not say cross-site. With
+ *  - same-origin only: the Origin header must be one of our sites and Sec-Fetch-Site must not say cross-site. With
  *    SameSite=Lax cookies this closes CSRF
  *  - JSON content type only, so a plain HTML form can't post here
  *  - a small body, parsed safely
