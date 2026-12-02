@@ -1,5 +1,5 @@
 import { clientIp, fail, isResponse, json, limited, readJson, str } from "@/lib/server/guard";
-import { ords } from "@/lib/server/ords";
+import { authBackend } from "@/lib/server/auth-backend";
 import { passwordForBackend } from "@/lib/server/password";
 import { reset } from "@/lib/server/rate-limit";
 import { setSession } from "@/lib/server/session";
@@ -25,9 +25,7 @@ export async function POST(request: Request) {
   ]);
   if (blocked) return blocked;
 
-  const result = await ords<{ user_id: string | number; role_name: string; token: string }>("/auth/sign-in", {
-    body: { email, password: passwordForBackend(password) },
-  });
+  const result = await authBackend.signIn(email, passwordForBackend(password));
   if (!result.ok) {
     return result.status === 502 ? fail("Could not sign in right now. Please try again.", 502) : fail(BAD_CREDENTIALS, 401);
   }

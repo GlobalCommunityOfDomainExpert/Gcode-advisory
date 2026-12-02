@@ -1,4 +1,6 @@
-import { ordsBaseUrl } from "./env";
+import { authSecret, directDb, ordsBaseUrl } from "./env";
+import { hasDirectRoute, runDirect } from "../../server/db/direct";
+import { verifyToken } from "../../server/auth/token";
 
 export type OrdsResult<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
 
@@ -29,25 +31,44 @@ export async function ords<T>(path: string, { method, body, numericFields = [], 
     payload = payload?.replace(new RegExp(`("${field}"\\s*:\\s*)"(\\d{1,40})"`), "$1$2");
   }
 
-  let res: Response;
-  try {
-    res = await fetch(`${ordsBaseUrl()}${path}`, {
-      method: method ?? (body === undefined ? "GET" : "POST"),
-      headers: {
-        Accept: "application/json",
-        ...(payload ? { "Content-Type": "application/json" } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...headers,
-      },
-      body: payload,
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-    });
-  } catch {
-    return { ok: false, status: 502, message: "backend unreachable" };
+  let status: number;
+  let text: string;
+  const verb = method ?? (body === undefined ? "GET" : "POST");
+
+  if (directDb() && hasDirectRoute(verb, path)) {
+    // same handler PL/SQL, run through node-oracledb instead of ORDS (src/server/db). The token is verified here with
+    // AUTH_SECRET, as Gcode-Events and gcode.in do, and only the user id goes to the database: AUTH_PKG's key is not used.
+    try {
+      const user = token ? await verifyToken(token, new TextEncoder().encode(authSecret())) : null;
+      const { getDatabase } = await import("../../infrastructure/database");
+      const res = await runDirect(getDatabase, { method: verb, path, body: payload, userId: user?.userId, serverKey: headers?.["X-Server-Key"] });
+      status = res?.status ?? 502;
+      text = res?.text ?? "";
+    } catch {
+      return { ok: false, status: 502, message: "backend unreachable" };
+    }
+  } else {
+    let res: Response;
+    try {
+      res = await fetch(`${ordsBaseUrl()}${path}`, {
+        method: verb,
+        headers: {
+          Accept: "application/json",
+          ...(payload ? { "Content-Type": "application/json" } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...headers,
+        },
+        body: payload,
+        cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      return { ok: false, status: 502, message: "backend unreachable" };
+    }
+    status = res.status;
+    text = await res.text();
   }
 
-  const text = await res.text();
   let data: unknown = null;
   try {
     data = JSON.parse(text.replace(BIG_ID_FIELDS, '$1"$2"'));
@@ -56,10 +77,10 @@ export async function ords<T>(path: string, { method, body, numericFields = [], 
   }
 
   const err = data && typeof data === "object" ? (data as { error?: string; message?: string; cause?: string }) : null;
-  if (!res.ok || (err && "error" in err)) {
+  if (status < 200 || status > 299 || (err && "error" in err)) {
     const ora = err?.cause?.match(/ORA-\d+:\s*([^\n]+)/)?.[1];
-    const message = (err?.error ?? ora ?? err?.message ?? `HTTP ${res.status}`).replace(/^ORA-\d+:\s*/, "");
-    return { ok: false, status: res.status, message };
+    const message = (err?.error ?? ora ?? err?.message ?? `HTTP ${status}`).replace(/^ORA-\d+:\s*/, "");
+    return { ok: false, status, message };
   }
   return { ok: true, data: data as T };
 }

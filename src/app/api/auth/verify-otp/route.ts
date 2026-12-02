@@ -1,5 +1,5 @@
 import { clientIp, fail, isResponse, json, limited, readJson, str } from "@/lib/server/guard";
-import { ords } from "@/lib/server/ords";
+import { authBackend } from "@/lib/server/auth-backend";
 import { reset } from "@/lib/server/rate-limit";
 import { getTicket, setTicket } from "@/lib/server/ticket";
 import { normalizeOtp } from "@/lib/auth/validators";
@@ -24,9 +24,7 @@ export async function POST(request: Request) {
   ]);
   if (blocked) return blocked;
 
-  const result = await ords("/auth/verify-otp", {
-    body: { email: ticket.email, otp_code: code, purpose: "REGISTRATION" },
-  });
+  const result = await authBackend.verifyOtp(ticket.email, code);
 
   if (!result.ok) {
     if (/expire/i.test(result.message)) return fail("That code has expired. Start sign-up again to get a new one.", 400);

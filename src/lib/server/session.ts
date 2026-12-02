@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
-import { isProd } from "./env";
+import { authSecret, directDb, isProd } from "./env";
+import { verifyToken } from "../../server/auth/token";
 
 /**
  * One session for all of GCODE: gcode.in's sign-in, /events and /advisory share this cookie (same host, path "/").
@@ -43,8 +44,18 @@ function decode(token: string): Claims | null {
 
 const now = () => Math.floor(Date.now() / 1000);
 
+/**
+ * With DB_DIRECT the signature is checked here, with AUTH_SECRET (the same value gcode.in and Gcode-Events use; AUTH_PKG's key is not needed): forged or
+ * expired cookies end the session before any query. Through ORDS the backend does that check on every call, as before.
+ */
+async function claimsOf(token: string): Promise<Claims | null> {
+  if (!directDb()) return decode(token);
+  const v = await verifyToken(token, new TextEncoder().encode(authSecret()));
+  return v ? { userId: v.userId, roleName: v.role, fullName: v.fullName, email: v.email, exp: v.exp } : null;
+}
+
 export async function setSession(token: string): Promise<boolean> {
-  const claims = decode(token);
+  const claims = await claimsOf(token);
   if (!claims || (claims.exp !== undefined && claims.exp <= now())) return false;
   const maxAge = Math.min(MAX_AGE, claims.exp !== undefined ? claims.exp - now() : MAX_AGE);
   (await cookies()).set(SESSION_COOKIE, token, {
@@ -60,7 +71,7 @@ export async function setSession(token: string): Promise<boolean> {
 export async function getSession(): Promise<Session | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const claims = decode(token);
+  const claims = await claimsOf(token);
   if (!claims || (claims.exp !== undefined && claims.exp <= now())) return null;
   return { token, userId: claims.userId, roleName: claims.roleName, fullName: claims.fullName, email: claims.email };
 }

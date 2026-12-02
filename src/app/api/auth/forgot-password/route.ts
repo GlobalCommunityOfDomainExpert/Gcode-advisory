@@ -1,6 +1,6 @@
 import { clientIp, fail, isResponse, json, limited, readJson, str } from "@/lib/server/guard";
 import { siteUrl } from "@/lib/server/env";
-import { ords } from "@/lib/server/ords";
+import { authBackend } from "@/lib/server/auth-backend";
 import { isEmail, normalizeEmail } from "@/lib/auth/validators";
 
 export async function POST(request: Request) {
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
 
   // The link's origin is one of our own sites (siteOrigin only accepts allowed origins), never a raw client value,
   // so an attacker can't make a victim's reset email point at a look-alike site.
-  await ords("/auth/forgot-password", { body: { email, origin: await siteUrl() } });
+  await authBackend.forgotPassword(email, await siteUrl());
 
   // Same answer whether or not the address has an account, and whether or not the send worked.
   return json({ ok: true });
