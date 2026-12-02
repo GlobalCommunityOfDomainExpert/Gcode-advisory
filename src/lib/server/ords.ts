@@ -44,7 +44,9 @@ export async function ords<T>(path: string, { method, body, numericFields = [], 
       const res = await runDirect(getDatabase, { method: verb, path, body: payload, userId: user?.userId, serverKey: headers?.["X-Server-Key"] });
       status = res?.status ?? 502;
       text = res?.text ?? "";
-    } catch {
+    } catch (err) {
+      // config missing (CONFIG_INVALID), wallet or network (CONNECTION_FAILED): name it in the logs, never in the response
+      console.error("[ords:direct]", verb, path.split("?")[0], (err as { code?: string }).code ?? "", (err as Error).message);
       return { ok: false, status: 502, message: "backend unreachable" };
     }
   } else {
