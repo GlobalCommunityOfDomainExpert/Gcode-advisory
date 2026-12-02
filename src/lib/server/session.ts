@@ -45,7 +45,7 @@ function decode(token: string): Claims | null {
 const now = () => Math.floor(Date.now() / 1000);
 
 /**
- * With DB_DIRECT the signature is checked here, with AUTH_SECRET (which must be AUTH_PKG's signing key, like in Gcode-Events): forged or
+ * With DB_DIRECT the signature is checked here, with AUTH_SECRET (the same value gcode.in and Gcode-Events use; AUTH_PKG's key is not needed): forged or
  * expired cookies end the session before any query. Through ORDS the backend does that check on every call, as before.
  */
 async function claimsOf(token: string): Promise<Claims | null> {

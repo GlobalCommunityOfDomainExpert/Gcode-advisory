@@ -4,9 +4,11 @@ import { DB_ROUTES, type DbRoute, type ErrorMap } from "./routes";
 /**
  * Runs an ORDS handler's PL/SQL straight against the database, so the app does not need ORDS in between.
  *
- * Same behaviour as the handler: the user comes from the bearer token (gcode_profile_api.resolve_user), one package call runs,
- * the transaction commits, and an error turns into the same status and message the handler produced from SQLCODE. What ORDS
- * itself did (HTTP routing, binding the URL and query to :names, the OWA response) is done here in plain code.
+ * Same behaviour as the handler, except for where the caller comes from: Next has already verified the session token with
+ * AUTH_SECRET (like Gcode-Events and gcode.in) and passes the user id, so AUTH_PKG's own key is never involved. The block
+ * still checks that the user exists, as gcode_profile_api.resolve_user did. Then one package call runs, the transaction
+ * commits, and an error turns into the same status and message the handler produced from SQLCODE. What ORDS itself did
+ * (HTTP routing, binding the URL and query to :names, the OWA response) is done here in plain code.
  */
 
 export interface DirectRequest {
@@ -14,7 +16,8 @@ export interface DirectRequest {
   /** Path under the ORDS base, optionally with a query string, e.g. `/bookings/12/cancel` or `/directory/experts?term=a`. */
   path: string;
   body?: string;
-  token?: string;
+  /** The caller, from a session token already verified in Next. Required by routes that act as a user. */
+  userId?: string;
   serverKey?: string;
 }
 
@@ -68,13 +71,22 @@ export function hasDirectRoute(method: string, path: string): boolean {
   return findRoute(method, path.split("?")[0]) !== null;
 }
 
+/** resolve_user without the token check (done in Next): the user must still exist. */
+const USER_CHECK = `  v_uid := TO_NUMBER(:p_uid);
+  SELECT COUNT(*) INTO v_n FROM gcode_users WHERE user_id = v_uid;
+  IF v_n = 0 THEN
+    RAISE_APPLICATION_ERROR(-20001, 'Unauthorized');
+  END IF;
+`;
+
 function wrap(route: DbRoute): string {
   return `DECLARE
   v_uid NUMBER;
   v_out CLOB;
   v_msg VARCHAR2(400);
+  v_n   NUMBER;
 BEGIN
-${route.auth === "user" ? "  v_uid := gcode_profile_api.resolve_user(:p_authorization);\n" : ""}  ${route.body}
+${route.auth === "user" ? USER_CHECK : ""}  ${route.body}
   :p_out := v_out;
   COMMIT;
 END;`;
@@ -107,14 +119,17 @@ export async function runDirect(db: () => Promise<Queryable>, req: DirectRequest
   const { c, params } = found;
 
   const q = Object.fromEntries(new URLSearchParams(query));
-  const values: Record<string, string | null> = { ...q, ...params, body_text: req.body ?? null, p_authorization: req.token ? `Bearer ${req.token}` : null, p_server_key: req.serverKey ?? null };
+  // no verified user: the handler would have answered 401 from resolve_user, so do that without a round trip
+  if (c.route.auth === "user" && !(req.userId && /^\d{1,40}$/.test(req.userId))) return { status: 401, text: errorBody("Unauthorized") };
+
+  const values: Record<string, string | null> = { ...q, ...params, body_text: req.body ?? null, p_server_key: req.serverKey ?? null };
 
   const binds: CallParams = { p_out: { out: "clob" } };
   for (const name of c.binds) {
     if (name === "status_code") binds[name] = { out: "number" };
     else binds[name] = values[name] ?? null;
   }
-  if (c.route.auth === "user") binds.p_authorization = values.p_authorization;
+  if (c.route.auth === "user") binds.p_uid = req.userId ?? null;
 
   try {
     const out = await (await db()).call<{ p_out: string | null; status_code?: number | null }>(wrap(c.route), binds);

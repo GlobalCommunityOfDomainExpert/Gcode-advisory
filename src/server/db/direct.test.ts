@@ -50,13 +50,29 @@ describe("mapError (the handlers' SQLCODE block)", () => {
 describe("runDirect", () => {
   const db = (call: ReturnType<typeof vi.fn>) => async () => ({ call }) as never;
 
-  it("binds path, query, body and token, and returns the package JSON", async () => {
+  it("binds path, query, body and the verified user, and returns the package JSON", async () => {
     const call = vi.fn().mockResolvedValue({ p_out: '{"ok":true}' });
-    const res = await runDirect(db(call), { method: "POST", path: "/bookings/77/cancel", body: '{"reason":"r"}', token: "tok" });
+    const res = await runDirect(db(call), { method: "POST", path: "/bookings/77/cancel", body: '{"reason":"r"}', userId: "42" });
     expect(res).toEqual({ status: 200, text: '{"ok":true}' });
     const [sql, binds] = call.mock.calls[0];
-    expect(sql).toContain("gcode_profile_api.resolve_user(:p_authorization)");
-    expect(binds).toMatchObject({ id: "77", body_text: '{"reason":"r"}', p_authorization: "Bearer tok", p_out: { out: "clob" } });
+    // the token was checked in Next: no AUTH_PKG call, only "does this user exist"
+    expect(sql).toContain("v_uid := TO_NUMBER(:p_uid)");
+    expect(sql).not.toContain("resolve_user");
+    expect(binds).toMatchObject({ id: "77", body_text: '{"reason":"r"}', p_uid: "42", p_out: { out: "clob" } });
+    expect(binds).not.toHaveProperty("p_authorization");
+  });
+
+  it("answers 401 for a user route with no verified user, without touching the database", async () => {
+    const call = vi.fn();
+    expect(await runDirect(db(call), { method: "GET", path: "/notifications/me" })).toEqual({ status: 401, text: '{"error":"Unauthorized"}' });
+    expect(await runDirect(db(call), { method: "GET", path: "/notifications/me", userId: "1 OR 1=1" })).toEqual({ status: 401, text: '{"error":"Unauthorized"}' });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("needs no user for guest routes", async () => {
+    const call = vi.fn().mockResolvedValue({ p_out: "[]" });
+    expect((await runDirect(db(call), { method: "GET", path: "/directory/guest?term=a" }))?.status).toBe(200);
+    expect(call.mock.calls[0][1]).not.toHaveProperty("p_uid");
   });
 
   it("passes the server key only to server routes", async () => {
@@ -68,13 +84,13 @@ describe("runDirect", () => {
 
   it("reads the status the handler set", async () => {
     const call = vi.fn().mockResolvedValue({ p_out: "{}", status_code: 201 });
-    expect((await runDirect(db(call), { method: "POST", path: "/bookings", body: "{}", token: "t" }))?.status).toBe(201);
+    expect((await runDirect(db(call), { method: "POST", path: "/bookings", body: "{}", userId: "7" }))?.status).toBe(201);
   });
 
   it("turns an ORA error into the handler's status and message", async () => {
     const err = Object.assign(new Error("ORA-20101: Booking not found\nORA-06512: at line 9"), { cause: { errorNum: 20101 } });
     const call = vi.fn().mockRejectedValue(err);
-    expect(await runDirect(db(call), { method: "GET", path: "/bookings/5", token: "t" })).toEqual({ status: 404, text: '{"error":"Booking not found"}' });
+    expect(await runDirect(db(call), { method: "GET", path: "/bookings/5", userId: "7" })).toEqual({ status: 404, text: '{"error":"Booking not found"}' });
   });
 
   it("returns null for a path that is not ported", async () => {
