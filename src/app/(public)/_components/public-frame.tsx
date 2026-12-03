@@ -8,7 +8,11 @@ import { GuestShell } from "@/components/layout";
 export function PublicFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   return (
-    <GuestShell onSignIn={() => router.push("/sign-in")} onRegister={() => router.push("/sign-up")}>
+    <GuestShell
+      links={[{ label: "Events", href: "/events", site: true }]}
+      onSignIn={() => router.push("/sign-in")}
+      onRegister={() => router.push("/sign-up")}
+    >
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">{children}</div>
     </GuestShell>
   );

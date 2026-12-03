@@ -3,8 +3,22 @@
 import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarCheck, CalendarClock, CalendarX, Clock, LayoutDashboard, Inbox, Send, Settings, UserRound, Users, Video, Wallet, type LucideIcon } from "lucide-react";
-import { AuthedShell } from "@/components/layout";
+import {
+  CalendarCheck,
+  CalendarClock,
+  CalendarX,
+  Clock,
+  LayoutDashboard,
+  Inbox,
+  Send,
+  Settings,
+  UserRound,
+  Users,
+  Video,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import { AuthedShell, type NavLink } from "@/components/layout";
 import type { ProfileMenuUser } from "@/components/layout";
 import type { SidebarLink } from "@/components/layout";
 import { Banner } from "@/components/molecules";
@@ -15,16 +29,30 @@ import type { NotifItem } from "@/components/layout";
 
 /** Experts also get Payouts (their earnings), as in the wireframe. */
 const sidebarFor = (isExpert: boolean): SidebarLink[] => [
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, groupLabel: "Workspace" },
+  {
+    label: "Dashboard",
+    href: "/dashboard",
+    icon: LayoutDashboard,
+    groupLabel: "Workspace",
+  },
   { label: "Directory", href: "/directory", icon: Users },
   { label: "My bookings", href: "/bookings", icon: CalendarClock },
   ...(isExpert ? [{ label: "Payouts", href: "/payouts", icon: Wallet }] : []),
-  { label: "Profile", href: "/profile/view", icon: UserRound, groupLabel: "Account" },
+  {
+    label: "Profile",
+    href: "/profile/view",
+    icon: UserRound,
+    groupLabel: "Account",
+  },
   { label: "Account settings", href: "/settings", icon: Settings },
 ];
 
 /** Top-bar shortcut, as in the wireframe. */
-const NAV_LINKS = [{ label: "Find an expert", href: "/directory" }];
+const NAV_LINKS: NavLink[] = [
+  { label: "Find an expert", href: "/directory" },
+  // GCODE Events, on the same domain: a plain link (see NavLink.site)
+  { label: "Events", href: "/events", site: true },
+];
 
 /** What each kind of notification looks like in the bell. */
 function look(type: string): { icon: LucideIcon; tone: NotifItem["tone"] } {
@@ -32,7 +60,8 @@ function look(type: string): { icon: LucideIcon; tone: NotifItem["tone"] } {
   if (type.startsWith("REMINDER")) return { icon: Clock, tone: "warning" };
   if (type === "NEW_REQUEST") return { icon: Inbox, tone: "warning" };
   if (type === "REQUEST_SENT") return { icon: Send, tone: "primary" };
-  if (type.startsWith("ACCEPTED")) return { icon: CalendarCheck, tone: "success" };
+  if (type.startsWith("ACCEPTED"))
+    return { icon: CalendarCheck, tone: "success" };
   return { icon: CalendarX, tone: "warning" };
 }
 
@@ -45,7 +74,13 @@ export interface AppFrameProps {
   children: ReactNode;
 }
 
-export function AppFrame({ user, email, completion, isExpert = false, children }: AppFrameProps) {
+export function AppFrame({
+  user,
+  email,
+  completion,
+  isExpert = false,
+  children,
+}: AppFrameProps) {
   const router = useRouter();
   const pathname = usePathname() ?? "";
   const [leaving, setLeaving] = useState(false);
@@ -73,14 +108,20 @@ export function AppFrame({ user, email, completion, isExpert = false, children }
 
   // Never a redirect, never a gate: a banner on every app screen except the profile editor itself.
   const nudge =
-    completion !== undefined && completion < 100 && !pathname.startsWith("/profile") ? (
+    completion !== undefined &&
+    completion < 100 &&
+    !pathname.startsWith("/profile") ? (
       <div className="pt-6">
         <Banner tone="warning">
           <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <span>
-              Your profile is <b>{completion}% complete</b>. Others can’t find you until it’s finished and published.
+              Your profile is <b>{completion}% complete</b>. Others can’t find
+              you until it’s finished and published.
             </span>
-            <Link href="/profile" className="text-primary font-bold underline underline-offset-2">
+            <Link
+              href="/profile"
+              className="text-primary font-bold underline underline-offset-2"
+            >
               Finish profile
             </Link>
           </span>

@@ -11,6 +11,8 @@ import { Wordmark } from "./wordmark";
 export interface NavLink {
   label: string;
   href: string;
+  /** Another GCODE app on this domain (e.g. "/events"): a plain link, since <Link> would put /advisory in front. */
+  site?: boolean;
 }
 
 export interface NavbarProps {
@@ -49,7 +51,11 @@ export interface NavbarProps {
 const HEADER_HEIGHT_REM = 5; // h-20
 
 /** True once the scroll container (or window) has scrolled past `threshold`. Only listens when `enabled`. */
-function useScrolledPast(containerId: string, threshold: number, enabled: boolean) {
+function useScrolledPast(
+  containerId: string,
+  threshold: number,
+  enabled: boolean,
+) {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -98,11 +104,16 @@ export function Navbar({
             <button
               type="button"
               onClick={sidebarToggle.onToggle}
-              aria-label={sidebarToggle.open ? "Collapse sidebar" : "Expand sidebar"}
+              aria-label={
+                sidebarToggle.open ? "Collapse sidebar" : "Expand sidebar"
+              }
               aria-expanded={sidebarToggle.open}
               className={`${focusRingOnNavy} -mr-4 hidden rounded-sm p-2 text-white/80 transition-colors hover:text-white lg:block`}
             >
-              <Icon icon={sidebarToggle.open ? PanelLeftClose : PanelLeftOpen} size="md" />
+              <Icon
+                icon={sidebarToggle.open ? PanelLeftClose : PanelLeftOpen}
+                size="md"
+              />
             </button>
           )}
           {logo}
@@ -111,7 +122,20 @@ export function Navbar({
         {!guest && (
           <div className="flex items-center gap-1 sm:gap-3">
             {links.map((link) => {
-              const active = pathname === link.href || (pathname ?? "").startsWith(`${link.href}/`);
+              if (link.site) {
+                return (
+                  <a
+                    key={link.label}
+                    href={link.href}
+                    className={`${focusRingOnNavy} text-body hidden rounded-sm px-2 py-1 font-medium text-white/70 transition-colors hover:text-white md:inline-block`}
+                  >
+                    {link.label}
+                  </a>
+                );
+              }
+              const active =
+                pathname === link.href ||
+                (pathname ?? "").startsWith(`${link.href}/`);
               return (
                 <Link
                   key={link.label}
