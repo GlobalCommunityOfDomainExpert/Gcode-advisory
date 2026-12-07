@@ -8,14 +8,15 @@ import { EmptyState, PageNumbers } from "@/components/molecules";
 import { PAGE_SIZE, pageFrom, pageHrefs } from "@/lib/paging";
 import { ords } from "@/lib/server/ords";
 import { getSession } from "@/lib/server/session";
+import { isBrowseOnly } from "@/lib/profile/types";
 import { clientIp } from "@/lib/server/guard";
 import { hit } from "@/lib/server/rate-limit";
-import { GUEST_MAX_PAGES, GUEST_PAGE_SIZE, guestAsCard } from "@/lib/booking/guest";
+import { GUEST_PAGE_SIZE, guestAsCard } from "@/lib/booking/guest";
 import type { DirectoryFilters, DirectoryList, DirectorySort, GuestDirectoryList } from "@/lib/booking/types";
 import { directoryHref, type DirectoryQuery } from "@/lib/booking/directory-query";
 import { DirectoryControls } from "./_components/directory-controls";
 import { ExpertCardView } from "./_components/expert-card";
-import { GuestBanner, GuestMore } from "./_components/guest-directory";
+import { GuestHero, GuestJoin } from "./_components/guest-directory";
 
 export const metadata: Metadata = { title: "Directory" };
 
@@ -30,8 +31,8 @@ const clean = (raw: string | undefined, max: number) => (raw ?? "").replace(/[\u
  * applied filters, Bookable now, sort) and the card grid, 25 a page. Search, filters, sort and page all live in the address. Honest
  * bookability, and a Book button only where it applies.
  *
- * Open to everyone. A signed-out visitor gets the same page, the same filters and the same cards, but from the masked guest endpoints:
- * initials for the name, a cut bio, no headline or location, 12 a page and only the first three pages. Every action leads to sign-in.
+ * Open to everyone. A signed-out visitor gets the same filters and cards from the masked guest endpoints, as one page of 12 with a
+ * welcome band above and the way to join below. Sign-in and sign-up come back to the same search or expert.
  */
 export default async function DirectoryPage({
   searchParams,
@@ -40,6 +41,7 @@ export default async function DirectoryPage({
 }) {
   const session = await getSession();
   const guest = !session;
+  const viewOnly = !!session && isBrowseOnly(session.roleName);
   if (guest) {
     const ip = clientIp(new Request("http://x", { headers: await headers() }));
     if (!hit(`guest-directory:${ip}`, 90, 10 * 60).allowed) {
@@ -58,7 +60,7 @@ export default async function DirectoryPage({
     bookable: sp.bookable === "1",
     sort: SORTS.find((s) => s === sp.sort) ?? "relevance",
   };
-  const page = guest ? Math.min(pageFrom(sp.page), GUEST_MAX_PAGES) : pageFrom(sp.page);
+  const page = guest ? 1 : pageFrom(sp.page);
   const size = guest ? GUEST_PAGE_SIZE : PAGE_SIZE;
 
   const params = new URLSearchParams({ term: query.term, page_skip: String((page - 1) * size), page_len: String(size), sort: query.sort });
@@ -80,17 +82,19 @@ export default async function DirectoryPage({
   if (res.ok && page > 1 && res.data.items.length === 0) redirect(directoryHref(query));
 
   const filtered = !!(query.term || query.domain || query.location || query.service || query.priceMin || query.priceMax || query.bookable);
-  const pages = res.ok ? Math.min(guest ? GUEST_MAX_PAGES : Infinity, Math.max(1, Math.ceil(res.data.total / size))) : 1;
-  const hrefs = Array.from({ length: pages }, (_, i) => directoryHref(query, i + 1));
+  const returnTo = directoryHref(query);
 
   return (
     <>
-      <PageHeader eyebrow="Directory" title="Find your people" subtitle="Learn from people who’ve done it. Book a 1:1 call with any expert who has an open service." />
+      {guest && !filtered && res.ok ? (
+        <GuestHero list={res.data as GuestDirectoryList} areas={filters.ok ? filters.data.expertise : []} query={query} />
+      ) : (
+        <PageHeader eyebrow="Directory" title="Find your people" subtitle="Learn from people who’ve done it. Book a 1:1 call with any expert who has an open service." />
+      )}
       {!res.ok ? (
         <EmptyState icon={Users} title="We couldn’t load the directory" description="Please refresh the page in a moment." />
       ) : (
         <>
-          {guest && <GuestBanner total={res.data.total} bookable={res.data.bookable} />}
           <DirectoryControls query={query} filters={filters.ok ? filters.data : NO_FILTERS} total={res.data.total} bookable={res.data.bookable} />
           {res.data.items.length === 0 ? (
             filtered ? (
@@ -112,10 +116,13 @@ export default async function DirectoryPage({
               <div className="grid gap-6 pt-2 pb-6 sm:grid-cols-2 xl:grid-cols-3">
                 {"ref" in res.data.items[0]
                   ? (res.data as GuestDirectoryList).items.map((g) => <ExpertCardView key={g.ref} expert={guestAsCard(g)} paymentsEnabled={res.data.paymentsEnabled} guest />)
-                  : (res.data as DirectoryList).items.map((e) => <ExpertCardView key={e.userId} expert={e} paymentsEnabled={res.data.paymentsEnabled} />)}
+                  : (res.data as DirectoryList).items.map((e) => <ExpertCardView key={e.userId} expert={e} paymentsEnabled={res.data.paymentsEnabled} viewOnly={viewOnly} />)}
               </div>
-              <PageNumbers page={page} hrefs={guest ? hrefs : pageHrefs(res.data.total, (n) => directoryHref(query, n))} label="More experts" />
-              {guest && res.data.total > GUEST_MAX_PAGES * GUEST_PAGE_SIZE && <GuestMore total={res.data.total} />}
+              {guest ? (
+                <GuestJoin total={res.data.total} shown={res.data.items.length} paymentsEnabled={res.data.paymentsEnabled} returnTo={returnTo} />
+              ) : (
+                <PageNumbers page={page} hrefs={pageHrefs(res.data.total, (n) => directoryHref(query, n))} label="More experts" />
+              )}
             </>
           )}
         </>

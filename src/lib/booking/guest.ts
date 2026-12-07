@@ -1,27 +1,45 @@
 import type { ExpertCard, GuestExpertCard, GuestExpertProfile, PublicExpert } from "./types";
 
-/** Everything a signed-out visitor does leads here, and then back to the directory. */
-export const GUEST_SIGN_IN = "/sign-in?redirect=%2Fdirectory";
-
-/** A guest sees 12 experts a page and only the first three pages (the database enforces the same). */
+/** A guest sees one page of experts; the rest of the list is for members. */
 export const GUEST_PAGE_SIZE = 12;
-export const GUEST_MAX_PAGES = 3;
 
-/** Words shown (blurred) where the real headline and place would be. They are the same for everyone: nothing real is in them. */
-export const PLACEHOLDER = { headline: "Headline of the expert’s profile", location: "City, Country" } as const;
+/** Sign-in or sign-up that comes back to `returnTo` (a path in this app). */
+export function guestAuthHref(page: "sign-in" | "sign-up", returnTo: string): string {
+  return `/${page}?redirect=${encodeURIComponent(returnTo)}`;
+}
 
 /**
- * A guest card in the shape of a real one, so the real card component draws it. The database already removed everything private;
- * what is left is what the card may show, with the initials standing in for the name and the real photo (the card blurs placeholders for the headline and place).
+ * Sign-in and sign-up links that bring the visitor back to the expert they were looking at. With `book` (they pressed a Book
+ * button) they land in the booking steps, on the chosen service when there is one.
+ */
+export function guestReturnHref(page: "sign-in" | "sign-up", ref: string, book?: { service?: string }): string {
+  const query = new URLSearchParams(book ? { book: "1", ...(book.service ? { service: book.service } : {}) } : {}).toString();
+  return guestAuthHref(page, `/directory/preview/${ref}/continue${query ? `?${query}` : ""}`);
+}
+
+/** Where the navbar's Sign in / Register should come back to, from the public page the visitor is on. */
+export function guestReturnPath(pathname: string, search: string): string {
+  if (/^\/directory\/preview\/[0-9a-f]{16}$/.test(pathname)) return `${pathname}/continue`;
+  return pathname === "/directory" || pathname.startsWith("/experts/") ? `${pathname}${search}` : "/dashboard";
+}
+
+/** What stands where the headline would be: a headline names the current title and company, so a guest gets the expertise instead. */
+export function guestHeadline(domains: string[]): string {
+  return domains.slice(0, 3).join(" · ") || "Domain expert";
+}
+
+/**
+ * A guest card in the shape of a real one, so the real card component draws it. The database already removed what is held back;
+ * what is left is what the card may show.
  */
 export function guestAsCard(g: GuestExpertCard): ExpertCard {
   return {
     userId: g.ref,
     slug: g.ref,
-    name: g.initials,
+    name: g.name ?? g.initials,
     photoUrl: g.photoUrl ?? null,
-    headline: null,
-    location: null,
+    headline: guestHeadline(g.domains),
+    location: g.location ?? null,
     bio: g.teaser ?? null,
     bookable: g.bookable,
     engagement: g.engagement ?? null,
@@ -34,20 +52,15 @@ export function guestAsCard(g: GuestExpertCard): ExpertCard {
   };
 }
 
-/** A few made-up lines for the parts that sit behind the sign-in, so the page keeps its real shape. They are blurred and say nothing. */
-const FAKE_ROLE = { title: "Role title here", org: "Organisation name", period: "2019 – 2023", desc: "A few lines about the work done in this role and what came out of it for the people involved." };
-const FAKE_SCHOOL = { institution: "Institution name", degree: "Degree or programme", period: "2012 – 2016" };
-
 /** The guest preview in the shape of a real public profile, so the real profile component draws it. */
 export function guestAsPublic(p: GuestExpertProfile): PublicExpert {
   return {
     ...guestAsCard(p),
-    // the longer teaser the page is allowed to show
-    bio: p.teaser ?? null,
-    pitch: null,
+    bio: p.bio ?? p.teaser ?? null,
+    pitch: p.pitch ?? null,
     services: p.services.map((s, i) => ({ id: i, title: s.title, description: null, durationMin: s.durationMin, bufferMin: 0, priceMinor: s.priceMinor, nextSlotAt: p.nextSlotAt ?? null })),
     paymentsEnabled: p.paymentsEnabled,
-    career: Array.from({ length: Math.max(1, Math.min(p.careerCount, 3)) }, () => ({ ...FAKE_ROLE })),
-    education: Array.from({ length: Math.max(1, Math.min(p.educationCount, 2)) }, () => ({ ...FAKE_SCHOOL })),
+    career: p.career ?? [],
+    education: p.education ?? [],
   };
 }

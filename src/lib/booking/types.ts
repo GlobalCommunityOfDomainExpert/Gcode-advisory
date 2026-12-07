@@ -40,15 +40,18 @@ export interface DirectoryFilters {
   paymentsEnabled: boolean;
 }
 
-/** One expert as a signed-out visitor sees them (GET /directory/guest). The database masks it: initials for the name, a cut bio, and no headline, location, slug or user id. */
+/** One expert as a signed-out visitor sees them (GET /directory/guest): who they are, with no headline, slug or user id. The current role is removed by the database. */
 export interface GuestExpertCard {
   /** Opaque one-way id: stable for a preview link, impossible to turn back into a user id or slug. */
   ref: string;
+  /** Full name. Absent from a database that still has version 1 of the guest package, which sends only initials. */
+  name?: string;
+  location?: string;
   /** "A.R." from the name. */
   initials: string;
   /** The expert's photo: the same public file link a signed-in card shows. */
   photoUrl?: string;
-  /** The first part of the bio, cut by the database (never the whole text), or absent. */
+  /** The first part of the bio, for a card, or absent. */
   teaser?: string;
   bookable: boolean;
   engagement?: "PROVIDER" | "COMMUNITY";
@@ -60,11 +63,18 @@ export interface GuestExpertCard {
   rating?: { average: number; count: number };
 }
 
-/** GET /directory/guest/:ref: a teaser page. Counts say what sits behind the sign-in; the contents are never sent. */
+/** GET /directory/guest/:ref: the preview page. About, past roles and education are real; the current role is only counted (`lockedRoles`) and review text is never sent. */
 export interface GuestExpertProfile extends GuestExpertCard {
   services: { title: string; durationMin: number; priceMinor: number }[];
   careerCount: number;
   educationCount: number;
+  bio?: string;
+  pitch?: string;
+  /** Past roles only. */
+  career?: { title: string; org: string | null; period: string | null; desc: string | null }[];
+  /** One entry per held-back role, with the year it started when known. Nothing else about it is sent. */
+  lockedRoles?: { since?: string }[];
+  education?: { institution: string; degree: string | null; period: string | null }[];
   reviewCount: number;
   paymentsEnabled: boolean;
 }
