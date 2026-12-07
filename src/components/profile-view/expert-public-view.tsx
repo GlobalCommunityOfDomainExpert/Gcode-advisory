@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarCheck } from "lucide-react";
+import { CalendarCheck, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/atoms";
 import { AboutText, BookCard, Chips, ExpList, Intro, RailCard, ReviewsBlock, Section, ServiceList, type ServiceItem } from "@/components/profile-view/kit";
@@ -21,11 +21,22 @@ export function ExpertPublicView({
   banner,
   rescue,
   signInHref = "/sign-in",
+  signUpHref = "/sign-up",
+  bookSignInHref,
   guest = false,
+  lockedRoles = [],
+  viewOnly = false,
 }: {
-  /** Where "Sign in" leads (the guest teaser sends people back to the directory afterwards). */
+  /** A browse-only (admin) account: everything is shown, nothing can be booked. */
+  viewOnly?: boolean;
+  /** Where "Sign in" and "Create an account" lead (the guest preview brings people back to this expert). */
   signInHref?: string;
-  /** The signed-out teaser: the name is just initials, the headline and place are blurred placeholders, and nothing can be shared. */
+  signUpHref?: string;
+  /** Sign-in from a Book button, when it should carry the booking (and the service) through. Falls back to `signInHref`. */
+  bookSignInHref?: (service?: string) => string;
+  /** Guest preview only: recent roles the database held back. Each shows as a locked row at the top of Experience. */
+  lockedRoles?: { since?: string }[];
+  /** The signed-out preview: no organisations beside the name (the current one is held back) and nothing can be shared. */
   guest?: boolean;
   e: PublicExpert;
   session: { userId: string } | null;
@@ -40,7 +51,7 @@ export function ExpertPublicView({
   const next = e.services.map((s) => s.nextSlotAt).filter((x): x is string => !!x).sort()[0] ?? null;
   const nextLabel = next ? `${fmtDay(next)} · ${fmtTime(next)}` : null;
   const from = e.services.length ? Math.min(...e.services.map((s) => s.priceMinor)) : 0;
-  const bookHref = preview ? "/profile/preview" : session ? `/book/${e.userId}` : signInHref;
+  const bookHref = preview ? "/profile/preview" : session ? `/book/${e.userId}` : (bookSignInHref?.() ?? signInHref);
   const priceText = (minor: number) => (minor === 0 ? "Free" : rupees(minor));
   const duration = (m: number) => (m === 60 ? "1 hr" : `${m} min`);
 
@@ -52,7 +63,7 @@ export function ExpertPublicView({
     price: priceText(s.priceMinor),
     free: s.priceMinor === 0,
     next: rescue?.serviceId === s.id ? "Your payment is safe. Nothing to pay." : s.nextSlotAt ? `Next: ${fmtDay(s.nextSlotAt)} · ${fmtTime(s.nextSlotAt)}` : null,
-    href: rescue?.serviceId === s.id ? rescue.href : preview ? "/profile/preview" : session ? `/book/${e.userId}?service=${s.id}` : signInHref,
+    href: viewOnly ? undefined : rescue?.serviceId === s.id ? rescue.href : preview ? "/profile/preview" : session ? `/book/${e.userId}?service=${s.id}` : (bookSignInHref?.(s.title) ?? signInHref),
     cta: rescue?.serviceId === s.id ? "Continue" : preview || session ? "Book" : "Sign in",
   }));
 
@@ -75,7 +86,7 @@ export function ExpertPublicView({
     </>
   ) : (
     <>
-      {canBook ? (
+      {viewOnly ? null : canBook ? (
         <ButtonLink href={bookHref}>
           <CalendarCheck className="size-4" aria-hidden="true" /> {session ? "Book a session" : "Sign in to book"}
         </ButtonLink>
@@ -105,7 +116,6 @@ export function ExpertPublicView({
             orgs={orgs}
             rating={e.rating}
             actions={actions}
-            guest={guest}
           />
           <Section title="About" has={!!(e.pitch || e.bio)} prompt="" {...none}>
             <AboutText pitch={e.pitch} bio={e.bio} />
@@ -114,12 +124,32 @@ export function ExpertPublicView({
             title="Services"
             has={services.length > 0}
             prompt=""
-            sub={canBook ? (free ? "Pick a slot and send a request. The expert has 24 hours to accept." : "Pick a slot and send a request. You pay only after the expert accepts.") : undefined}
+            sub={canBook && !viewOnly ? (free ? "Pick a slot and send a request. The expert has 24 hours to accept." : "Pick a slot and send a request. You pay only after the expert accepts.") : undefined}
             {...none}
           >
             <ServiceList items={services} />
           </Section>
-          <Section title="Experience" has={e.career.length > 0} prompt="" {...none}>
+          <Section title="Experience" has={e.career.length > 0 || lockedRoles.length > 0} prompt="" {...none}>
+            {lockedRoles.length > 0 && (
+              <ul className="mb-4 space-y-3">
+                {lockedRoles.map((r, i) => (
+                  <li key={i} className="bg-bg-light border-border-light flex flex-wrap items-center justify-between gap-3 rounded-sm border p-4">
+                    <div className="flex items-center gap-3">
+                      <Lock className="text-primary size-4 shrink-0" aria-hidden="true" />
+                      <div>
+                        <p className="text-body text-text-primary font-bold">{i === 0 ? "Recent role" : "Another recent role"}</p>
+                        <p className="text-small text-text-secondary">
+                          {r.since ? `From ${r.since} · ` : ""}Sign in to see the title and company
+                        </p>
+                      </div>
+                    </div>
+                    <ButtonLink href={signInHref} variant="outline" size="sm">
+                      Sign in
+                    </ButtonLink>
+                  </li>
+                ))}
+              </ul>
+            )}
             <ExpList items={e.career.map((c) => ({ title: c.title, sub: c.org, period: c.period, desc: c.desc }))} />
           </Section>
           <Section title="Education" has={e.education.length > 0} prompt="" {...none}>
@@ -136,12 +166,19 @@ export function ExpertPublicView({
 
         <aside className="lg:self-stretch">
           <div className="space-y-5 lg:sticky lg:top-4">
-            {canBook ? (
+            {viewOnly ? (
+              <RailCard title="Admin view">
+                <p className="text-small text-text-secondary">Admin accounts can browse profiles but can’t book sessions.</p>
+                <ButtonLink href="/directory" variant="outline" size="sm" className="mt-4">
+                  Back to experts
+                </ButtonLink>
+              </RailCard>
+            ) : canBook ? (
               <BookCard
                 price={priceText(from)}
                 free={free}
                 next={nextLabel}
-                rows={services.map((s) => ({ key: s.key, name: s.name, detail: s.duration, price: s.price, href: s.href }))}
+                rows={services.map((s) => ({ key: s.key, name: s.name, detail: s.duration, price: s.price, href: s.href ?? bookHref }))}
                 cta={bookButton}
                 note={
                   <>
@@ -150,7 +187,7 @@ export function ExpertPublicView({
                       <>
                         {" "}
                         New here?{" "}
-                        <Link href="/sign-up" className="text-primary font-semibold underline underline-offset-2">
+                        <Link href={signUpHref} className="text-primary font-semibold underline underline-offset-2">
                           Create an account
                         </Link>
                         .

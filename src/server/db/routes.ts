@@ -39,6 +39,8 @@ export const DB_ROUTES: readonly DbRoute[] = [
   { method: "GET", path: "/directory/filters", auth: "user", errors: "std", body: "v_out := gcode_directory_api.filters_json;" },
   { method: "GET", path: "/directory/guest", auth: "none", errors: "guest", body: "v_out := gcode_directory_guest_api.list_json(\n    TO_NUMBER(NVL(REGEXP_SUBSTR(:page_skip, '^[0-9]{1,3}$'), '0')),\n    TO_NUMBER(NVL(REGEXP_SUBSTR(:page_len,  '^[0-9]{1,3}$'), '12')),\n    :domain, TO_NUMBER(NVL(REGEXP_SUBSTR(:bookable, '^[01]$'), '0')), :sort,\n    :term, :location, TO_NUMBER(REGEXP_SUBSTR(:price_min, '^[0-9]{1,7}$')), TO_NUMBER(REGEXP_SUBSTR(:price_max, '^[0-9]{1,7}$')), :service);" },
   { method: "GET", path: "/directory/guest-filters", auth: "none", errors: "guest", body: "v_out := gcode_directory_guest_api.filters_json;" },
+  // returns someone who signed in from a guest preview to that expert (PATCH-guest-view-v2.sql)
+  { method: "GET", path: "/directory/guest-ref/:ref", auth: "user", errors: "std", body: "v_out := gcode_directory_guest_api.ref_json(:ref);" },
   { method: "GET", path: "/directory/guest/:ref", auth: "none", errors: "guest", body: "v_out := gcode_directory_guest_api.profile_json(:ref);" },
   { method: "GET", path: "/directory/public/:slug", auth: "none", errors: "std", body: "IF NOT REGEXP_LIKE(:slug, '^[a-zA-Z0-9-]{1,60}$') THEN RAISE_APPLICATION_ERROR(-20101, 'Not found'); END IF; v_out := gcode_directory_api.public_json(:slug);" },
   { method: "GET", path: "/notifications/me", auth: "user", errors: "std", body: "v_out := gcode_notify_api.list_json(v_uid);" },

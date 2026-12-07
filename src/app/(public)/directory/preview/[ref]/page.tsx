@@ -19,8 +19,8 @@ const REF = /^[0-9a-f]{16}$/;
 export const metadata: Metadata = { title: "Expert preview", robots: { index: false, follow: false } };
 
 /**
- * /directory/preview/<ref>: what a signed-out visitor sees of one expert. Initials instead of a name, the services, the first lines of the
- * bio and counts of what sits behind the sign-in. The database cut all of it; the page has nothing more to show.
+ * /directory/preview/<ref>: what a signed-out visitor sees of one expert: name, photo, about, services, past roles and education. The
+ * database holds back the current role; the page has nothing more to show.
  */
 export default async function GuestPreviewPage({ params }: { params: Promise<{ ref: string }> }) {
   const { ref } = await params;

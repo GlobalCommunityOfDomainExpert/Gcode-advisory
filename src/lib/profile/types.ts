@@ -10,6 +10,9 @@ export const ROLE_BY_NAME: Record<string, ProfileRole> = {
   INSTITUTION: "institute",
 };
 
+/** Admin accounts may look at the directory and expert pages, nothing else: no profile, booking or payouts. */
+export const isBrowseOnly = (roleName: string) => roleName === "ADMIN";
+
 export const ROLE_LABEL: Record<ProfileRole, string> = {
   expert: "Domain Expert",
   intern: "Fresher / Intern",

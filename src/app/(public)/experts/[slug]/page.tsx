@@ -8,6 +8,7 @@ import { getSession } from "@/lib/server/session";
 import { clientIp } from "@/lib/server/guard";
 import { hit } from "@/lib/server/rate-limit";
 import type { PublicExpert } from "@/lib/booking/types";
+import { isBrowseOnly } from "@/lib/profile/types";
 import { findRescueOffer } from "@/lib/server/rescue";
 import { ContinueBanner } from "./_components/continue-banner";
 
@@ -49,7 +50,8 @@ export default async function PublicExpertPage({ params, searchParams }: { param
   // someone with a paid session the expert could not keep is offered to continue with this expert
   let banner: React.ReactNode = null;
   let rescue: { serviceId: number; href: string } | undefined;
-  if (session && session.userId !== res.data.userId) {
+  const viewOnly = !!session && isBrowseOnly(session.roleName);
+  if (session && !viewOnly && session.userId !== res.data.userId) {
     const found = await findRescueOffer(session.token, res.data.userId);
     if (found) {
       // the service on this page that is the paid session: its button carries on with that, instead of starting a new booking
@@ -57,5 +59,5 @@ export default async function PublicExpertPage({ params, searchParams }: { param
       banner = <ContinueBanner booking={found.booking} expertName={res.data.name} offer={found.offer} expiresAt={found.expiresAt} autoOpen={keep === "1"} />;
     }
   }
-  return <ExpertPublicView e={res.data} session={session} banner={banner} rescue={rescue} />;
+  return <ExpertPublicView e={res.data} session={session} banner={banner} rescue={rescue} viewOnly={viewOnly} />;
 }

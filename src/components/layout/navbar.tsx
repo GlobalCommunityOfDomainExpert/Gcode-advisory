@@ -18,7 +18,7 @@ export interface NavLink {
 export interface NavbarProps {
   /** Defaults to the wordmark. */
   logo?: ReactNode;
-  /** Right-aligned links shown from `md` up (e.g. "Find an expert"). */
+  /** Links beside the logo, as on GCODE Events, shown from `md` up (e.g. "Find an expert"). */
   links?: NavLink[];
   /** Notification bell (see `NotifMenu`). */
   notifications?: ReactNode;
@@ -117,38 +117,32 @@ export function Navbar({
             </button>
           )}
           {logo}
+          {!guest && links.length > 0 && (
+            <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
+              {links.map((link) => {
+                // another GCODE app is never "this page"
+                const active = !link.site && (pathname === link.href || (pathname ?? "").startsWith(`${link.href}/`));
+                const className = `${focusRingOnNavy} text-body rounded-sm font-medium transition-colors ${
+                  active
+                    ? "after:bg-secondary relative text-white after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full"
+                    : "text-white/70 hover:text-white"
+                }`;
+                return link.site ? (
+                  <a key={link.label} href={link.href} className={className}>
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link key={link.label} href={link.href} aria-current={active ? "page" : undefined} className={className}>
+                    {link.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
         </div>
 
         {!guest && (
           <div className="flex items-center gap-1 sm:gap-3">
-            {links.map((link) => {
-              if (link.site) {
-                return (
-                  <a
-                    key={link.label}
-                    href={link.href}
-                    className={`${focusRingOnNavy} text-body hidden rounded-sm px-2 py-1 font-medium text-white/70 transition-colors hover:text-white md:inline-block`}
-                  >
-                    {link.label}
-                  </a>
-                );
-              }
-              const active =
-                pathname === link.href ||
-                (pathname ?? "").startsWith(`${link.href}/`);
-              return (
-                <Link
-                  key={link.label}
-                  href={link.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`${focusRingOnNavy} text-body hidden rounded-sm px-2 py-1 font-medium transition-colors md:inline-block ${
-                    active ? "text-white" : "text-white/70 hover:text-white"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
             {notifications}
             {accountMenu ?? (
               <>
