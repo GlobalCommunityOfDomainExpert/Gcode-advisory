@@ -137,6 +137,8 @@ export async function runDirect(db: () => Promise<Queryable>, req: DirectRequest
   } catch (err) {
     const cause = (err as { cause?: { errorNum?: number } }).cause;
     const m = mapError(c.route.errors, cause?.errorNum, (err as Error).message ?? "");
+    // the caller only sees "Unexpected error": say why in the server log (first line of the database message, no binds)
+    if (m.status >= 500) console.error("[db:direct]", req.method, c.route.path, (err as Error).message?.split("\n")[0]);
     return { status: m.status, text: errorBody(m.message) };
   }
 }

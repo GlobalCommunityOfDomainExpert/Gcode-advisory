@@ -1,6 +1,7 @@
 import { checkOrigin, fail, isResponse, json, limited } from "@/lib/server/guard";
 import { enforcePublishGate, loadProfile, requireProfile, view } from "@/lib/server/profile";
 import { ords } from "@/lib/server/ords";
+import { photoStorageOn, uploadProfilePhoto } from "@/lib/server/photo-storage";
 import { fileKindsFor } from "@/lib/profile/sections";
 import type { FileKind } from "@/lib/profile/types";
 
@@ -28,8 +29,8 @@ function safeName(name: string, ext: string): string {
 }
 
 /**
- * Uploads one file for the profile. SVG is refused on purpose (it can carry script). Dev note: the file is handed to
- * the backend as base64 JSON; in production this should write straight to object storage (OCI) and store only the URL.
+ * Uploads one file for the profile. SVG is refused on purpose (it can carry script). The profile photo goes to object storage
+ * when it is configured, and the database keeps only its address; everything else is handed to the backend as base64 JSON.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ kind: string }> }) {
   const ctx = await requireProfile();
@@ -61,9 +62,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ kin
   if (!type || !rule.types.includes(type)) return fail(`Choose ${rule.label}.`, 415);
 
   const name = safeName(file.name, type === "jpeg" ? "jpg" : type);
+  let url: string | undefined;
+  if (kind === "photo" && type !== "pdf" && photoStorageOn()) {
+    try {
+      url = await uploadProfilePhoto(bytes, type === "jpeg" ? "jpg" : "png", MIME[type]);
+    } catch (err) {
+      console.error("[profile:photo]", (err as Error).message);
+      return fail("Could not upload the file. Please try again.", 502);
+    }
+  }
+
   const saved = await ords(`/profiles/me/files/${kind}`, {
     method: "PUT",
-    body: { name, contentType: MIME[type], data: Buffer.from(bytes).toString("base64") },
+    body: { name, contentType: MIME[type], ...(url ? { url } : { data: Buffer.from(bytes).toString("base64") }) },
     token: ctx.session.token,
   });
   if (!saved.ok) return fail("Could not upload the file. Please try again.", 502);
