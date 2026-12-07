@@ -49,7 +49,7 @@ const sidebarFor = (isExpert: boolean): SidebarLink[] => [
 
 /** Top-bar shortcut, as in the wireframe. */
 const NAV_LINKS: NavLink[] = [
-  { label: "Find an expert", href: "/directory" },
+  { label: "Find an expert", href: "/directory", end: true },
   // GCODE Events, on the same domain: a plain link (see NavLink.site)
   { label: "Events", href: "/events", site: true },
 ];
