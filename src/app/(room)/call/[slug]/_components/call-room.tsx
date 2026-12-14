@@ -9,8 +9,7 @@ import { EndWarning, ExtendButton } from "./end-warning";
 import { mmss, useCallClock } from "@/lib/booking/use-call-clock";
 
 /** The video service's own addresses: only messages from these are trusted. */
-const VIDEO_ORIGIN =
-  /^https:\/\/(meeting|meet)\.zoho\.(com|in|eu|com\.au|jp|sa)$|^https:\/\/meeting\.zohocloud\.ca$|^https:\/\/embed\.videosdk\.live$/;
+const VIDEO_ORIGIN = /^https:\/\/embed\.videosdk\.live$/;
 /** Words in a message from the video service that mean "this person's call is over". */
 const ENDED =
   /participant[_ .-]?left|meeting[_ .-]?end|call[_ .-]?end|session[_ .-]?end|ended|left[_ .-]?meeting|leave[_ .-]?meeting|disconnect/i;
@@ -20,12 +19,10 @@ const ENDED =
  * page. In a call the frame loads the join/room pages once or twice; when the person ends the call, the service sends the frame to
  * its feedback page and then its own landing page, which is a further load. From this load onwards we treat the call as over, take
  * the frame away and show our own "you left" page. Every load is logged ("[video frame]") so the number can be checked on the live site
- * (localhost is not a registered address, so this only runs for real on the site). Override with NEXT_PUBLIC_ZOHO_END_LOADS.
+ * (localhost is not a registered address, so this only runs for real on the site). VideoSDK's room is sent to our "left" page on
+ * leave, so the second load ends the call.
  */
-const END_LOADS = Math.max(
-  2,
-  Number(process.env.NEXT_PUBLIC_ZOHO_END_LOADS) || 3,
-);
+const END_LOADS = 2;
 /** How long the "time was added" toast stays. */
 const TOAST_MS = 7000;
 
@@ -37,7 +34,7 @@ const TOAST_MS = 7000;
  * When the person leaves earlier (the video service says so) a "you left" page shows, with Rejoin while time remains.
  * The vendor's room only loads from the registered site address.
  */
-export function ZohoRoom({
+export function CallRoom({
   title,
   who,
   url,
@@ -51,7 +48,7 @@ export function ZohoRoom({
   title: string;
   who: string;
   url: string;
-  /** Frame loads after which the call counts as over (VideoSDK's room is sent to our "left" page on leave, so 2). */
+  /** Frame loads after which the call counts as over. */
   endLoads?: number;
   endAt: string;
   slug: string;

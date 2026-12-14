@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   if (isResponse(ctx)) return ctx;
   const body = await readJson(request);
   if (isResponse(body)) return body;
-  const blocked = limited([[`profile:publish:${ctx.session.userId}`, 30, 10 * 60]]);
+  const blocked = await limited([[`profile:publish:${ctx.session.userId}`, 30, 10 * 60]]);
   if (blocked) return blocked;
 
   const current = await loadProfile(ctx);

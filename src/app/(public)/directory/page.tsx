@@ -44,7 +44,7 @@ export default async function DirectoryPage({
   const viewOnly = !!session && isBrowseOnly(session.roleName);
   if (guest) {
     const ip = clientIp(new Request("http://x", { headers: await headers() }));
-    if (!hit(`guest-directory:${ip}`, 90, 10 * 60).allowed) {
+    if (!(await hit(`guest-directory:${ip}`, 90, 10 * 60)).allowed) {
       return <EmptyState icon={Users} title="Too many requests" description="Please wait a few minutes and try again." />;
     }
   }

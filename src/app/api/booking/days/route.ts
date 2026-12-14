@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   const span = Number(q.get("span") ?? "31");
   if (!isNumericId(service) || !isDay(from) || !Number.isInteger(span) || span < 1 || span > 62) return fail("Choose a service and a month.");
 
-  const blocked = limited([[`booking:read:${ctx.session.userId}`, 600, 10 * 60]]);
+  const blocked = await limited([[`booking:read:${ctx.session.userId}`, 600, 10 * 60]]);
   if (blocked) return blocked;
 
   const res = await ords<DayCount[]>(`/services/${service}/days?from_day=${from}&span_days=${span}`, { token: ctx.session.token });

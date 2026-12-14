@@ -9,15 +9,12 @@ import { SelfView } from "./self-view";
 import { useLocalMedia } from "@/lib/booking/use-local-media";
 import { mmss, useCallClock } from "@/lib/booking/use-call-clock";
 import { EndWarning, ExtendButton, ExtendedNote } from "./end-warning";
-import { ZohoRoom } from "./zoho-room";
 import { VideoLobby } from "./video-lobby";
 import type { CallLink } from "@/lib/server/meeting";
 
 const UNAVAILABLE: Record<string, string> = {
   not_configured: "Video calls aren’t switched on for this environment yet.",
-  busy: "The video service is busy right now. Please try again in a few minutes.",
   failed: "We couldn’t open the video room. Please try again in a minute.",
-  closed: "This room can’t be reopened from here. The host link only works in the browser that first opened the call.",
 };
 
 /**
@@ -34,7 +31,6 @@ function DeviceLobby({
   name,
   backHref,
   call,
-  role = "requester",
 }: {
   title: string;
   who: string;
@@ -47,28 +43,13 @@ function DeviceLobby({
   name: string;
   backHref: string;
   call: CallLink;
+  /** Used by the video lobby only. */
   role?: "expert" | "requester";
 }) {
   const media = useLocalMedia();
   const clock = useCallClock(slug, endAt, bookingId);
   // the call itself opens in the video service's own tab; this tab stays behind as the session's clock
   const [joined, setJoined] = useState(false);
-
-  // the video service's room is shown inside this page (with the clock, the warning and the end of the session)
-  if (joined && call.kind === "link" && call.embed) {
-    return (
-      <ZohoRoom
-        title={title}
-        who={who}
-        url={call.url}
-        endAt={endAt}
-        slug={slug}
-        bookingId={bookingId}
-        backHref={backHref}
-        role={role}
-      />
-    );
-  }
 
   if (joined && call.kind === "link") {
     return (
@@ -183,18 +164,7 @@ function DeviceLobby({
             <p className="text-small mt-1 text-white/60">{when}</p>
           </div>
 
-          {call.kind === "link" && call.embed ? (
-            <Button
-              variant="light"
-              className="w-full"
-              onClick={() => {
-                media.stop();
-                setJoined(true);
-              }}
-            >
-              <Video className="size-4" aria-hidden="true" /> Join now
-            </Button>
-          ) : call.kind === "link" ? (
+          {call.kind === "link" ? (
             <ButtonLink
               href={call.url}
               variant="light"
@@ -248,8 +218,7 @@ function DeviceLobby({
 }
 
 /**
- * A video-service room (Zoho) has no device check of our own: its own screens ask for the camera and microphone once you are in, so a
- * second check here would only ask twice. The stand-in room keeps the check.
+ * A video-service room (VideoSDK) gets the video lobby, with its own device check; the stand-in room (LOCAL) keeps this one.
  */
 export function Lobby(
   props: Parameters<typeof DeviceLobby>[0] & { role: "expert" | "requester" },

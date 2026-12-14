@@ -30,7 +30,7 @@ export default async function GuestPreviewPage({ params }: { params: Promise<{ r
   if (await getSession()) return <LeavePreview />;
 
   const ip = clientIp(new Request("http://x", { headers: await headers() }));
-  if (!hit(`guest-preview:${ip}`, 60, 10 * 60).allowed) {
+  if (!(await hit(`guest-preview:${ip}`, 60, 10 * 60)).allowed) {
     return <EmptyState icon={Users} title="Too many requests" description="Please wait a few minutes and try again." />;
   }
 

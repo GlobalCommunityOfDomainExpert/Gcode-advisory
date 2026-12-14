@@ -38,7 +38,7 @@ export default async function PublicExpertPage({ params, searchParams }: { param
   if (!SLUG.test(slug)) notFound();
 
   const ip = clientIp(new Request("http://x", { headers: await headers() }));
-  if (!hit(`public-profile:${ip}`, 120, 10 * 60).allowed) {
+  if (!(await hit(`public-profile:${ip}`, 120, 10 * 60)).allowed) {
     return <EmptyState title="Too many requests" description="Please wait a few minutes and try again." />;
   }
 

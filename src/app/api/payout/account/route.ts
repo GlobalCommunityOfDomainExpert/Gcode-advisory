@@ -18,7 +18,7 @@ export async function PUT(request: Request) {
   if (isResponse(ctx)) return ctx;
   const body = await readJson(request, 2048);
   if (isResponse(body)) return body;
-  const blocked = limited([[`payout:account:${ctx.session.userId}`, 20, 10 * 60]]);
+  const blocked = await limited([[`payout:account:${ctx.session.userId}`, 20, 10 * 60]]);
   if (blocked) return blocked;
   const input = {
     method: str(body.method) === "BANK" ? ("BANK" as const) : ("UPI" as const),

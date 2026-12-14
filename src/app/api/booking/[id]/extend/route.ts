@@ -10,7 +10,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   if (isResponse(ctx)) return ctx;
   const { id } = await params;
   if (!isNumericId(id)) return fail("We couldn’t find that booking.", 404);
-  const blocked = limited([[`booking:extend:${ctx.session.userId}`, 10, 10 * 60]]);
+  const blocked = await limited([[`booking:extend:${ctx.session.userId}`, 10, 10 * 60]]);
   if (blocked) return blocked;
   const res = await ords<CallClockInfo>(`/bookings/${id}/extend`, { method: "POST", body: {}, token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);

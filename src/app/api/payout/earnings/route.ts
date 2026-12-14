@@ -8,7 +8,7 @@ import type { Earnings } from "@/lib/booking/types";
 export async function GET() {
   const ctx = await requireProfile();
   if (isResponse(ctx)) return ctx;
-  const blocked = limited([[`payout:earnings:${ctx.session.userId}`, 60, 10 * 60]]);
+  const blocked = await limited([[`payout:earnings:${ctx.session.userId}`, 60, 10 * 60]]);
   if (blocked) return blocked;
   const res = await ords<Earnings>("/payouts/earnings", { token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);

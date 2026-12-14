@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import type { ZohoParticipant } from "./zoho";
+import type { Participant } from "./participants";
 
 /**
  * VideoSDK, the video service behind the call page's Prebuilt room (same setup as GCODE Events). Server only: the API secret never
@@ -14,7 +14,7 @@ export interface VideoSdk {
   /** A short-lived token for ONE person in ONE room. participantId is "<bookingId>-<role>", so a forwarded token has no use elsewhere. */
   tokenFor(roomId: string, role: "expert" | "requester", participantId: string, ttlSeconds: number): string;
   endRoom(roomId: string): Promise<void>;
-  getParticipants(roomId: string): Promise<ZohoParticipant[]>;
+  getParticipants(roomId: string): Promise<Participant[]>;
 }
 
 const b64u = (b: Buffer | string) => Buffer.from(b).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -72,7 +72,7 @@ export function createVideoSdk(cfg: { key: string; secret: string }, fetchImpl: 
     async getParticipants(roomId) {
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(roomId)) throw new Error("Bad room id");
       const sessions = await rest<{ data?: { id?: string }[] }>(`/sessions/?roomId=${encodeURIComponent(roomId)}&page=1&perPage=50`, undefined, "GET");
-      const rows: ZohoParticipant[] = [];
+      const rows: Participant[] = [];
       for (const s of sessions.data ?? []) {
         if (!s.id) continue;
         const list = await rest<{ data?: { participantId?: string; timelog?: { start?: string; end?: string }[] }[] }>(

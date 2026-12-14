@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { CashfreeError, type Cashfree } from "./cashfree";
+import { CashfreeError, type Cashfree } from "@globalcommunityofdomainexpert/cashfree";
 import { bookingOfOrder, handleWebhook, maskUpi, processPayouts, processRefunds, reconcile, runPaymentJobs, savePayoutAccount, startPayment, verifyOrder, type ServerApi } from "./payments";
 
 vi.mock("./ords", () => ({ ords: vi.fn() }));

@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
 import { relayError } from "@/lib/server/booking";
-import { cashfree } from "@/lib/server/cashfree";
+import { cashfree } from "@globalcommunityofdomainexpert/cashfree";
 import { ords } from "@/lib/server/ords";
 import { bookingOfOrder, verifyOrder } from "@/lib/server/payments";
 import { requireProfile } from "@/lib/server/profile";
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   const bookingId = bookingOfOrder(orderId);
   if (!bookingId) return fail("That payment couldn’t be found.", 404);
 
-  const blocked = limited([[`booking:verify:${ctx.session.userId}`, 60, 10 * 60]]);
+  const blocked = await limited([[`booking:verify:${ctx.session.userId}`, 60, 10 * 60]]);
   if (blocked) return blocked;
 
   const mine = await ords<BookingView>(`/bookings/${bookingId}`, { token: ctx.session.token });

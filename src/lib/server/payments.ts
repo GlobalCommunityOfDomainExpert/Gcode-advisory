@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { CashfreeError, cashfree, toMinor, type Cashfree } from "./cashfree";
+import { CashfreeError, cashfree, toMinor, type Cashfree } from "@globalcommunityofdomainexpert/cashfree";
 import { siteUrl } from "./env";
 import { ords, type OrdsResult } from "./ords";
 import type { PaymentOrder, PayoutAccount } from "@/lib/booking/types";

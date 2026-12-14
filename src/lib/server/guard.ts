@@ -22,9 +22,9 @@ function tooMany(limit: LimitResult): NextResponse {
 }
 
 /** Applies every limit; returns a 429 response for the first one exceeded, otherwise null. */
-export function limited(rules: [key: string, max: number, windowSeconds: number][]): NextResponse | null {
+export async function limited(rules: [key: string, max: number, windowSeconds: number][]): Promise<NextResponse | null> {
   for (const [key, max, windowSeconds] of rules) {
-    const result = hit(key, max, windowSeconds);
+    const result = await hit(key, max, windowSeconds);
     if (!result.allowed) return tooMany(result);
   }
   return null;

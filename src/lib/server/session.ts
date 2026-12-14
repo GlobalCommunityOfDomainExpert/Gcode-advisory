@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { authSecret, directDb, isProd } from "./env";
+import { directDb, isProd } from "./env";
 import { verifyToken } from "../../server/auth/token";
 
 /**
@@ -7,7 +7,6 @@ import { verifyToken } from "../../server/auth/token";
  * The token is AUTH_PKG's format whichever app issued it, and ORDS verifies it on every call.
  */
 const SESSION_COOKIE = "gcode_session";
-const MAX_AGE = 60 * 60 * 24 * 7;
 
 export interface Session {
   token: string;
@@ -50,22 +49,8 @@ const now = () => Math.floor(Date.now() / 1000);
  */
 async function claimsOf(token: string): Promise<Claims | null> {
   if (!directDb()) return decode(token);
-  const v = await verifyToken(token, new TextEncoder().encode(authSecret()));
+  const v = await verifyToken(token);
   return v ? { userId: v.userId, roleName: v.role, fullName: v.fullName, email: v.email, exp: v.exp } : null;
-}
-
-export async function setSession(token: string): Promise<boolean> {
-  const claims = await claimsOf(token);
-  if (!claims || (claims.exp !== undefined && claims.exp <= now())) return false;
-  const maxAge = Math.min(MAX_AGE, claims.exp !== undefined ? claims.exp - now() : MAX_AGE);
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: isProd,
-    sameSite: "lax",
-    path: "/",
-    maxAge,
-  });
-  return true;
 }
 
 export async function getSession(): Promise<Session | null> {

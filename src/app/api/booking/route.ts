@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   if (note.length < 10) return fail("Write at least 10 characters to the expert.");
   if (note.length > 1000) return fail("Your message is too long (1000 characters at most).");
 
-  const blocked = limited([[`booking:create:${ctx.session.userId}`, 20, 10 * 60]]);
+  const blocked = await limited([[`booking:create:${ctx.session.userId}`, 20, 10 * 60]]);
   if (blocked) return blocked;
 
   // The caller's id comes from the session token the backend verifies; it is never sent in the body.

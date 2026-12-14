@@ -16,10 +16,18 @@ export default defineConfig({
     projects: [
       // Plain unit tests for logic that has no UI: dates, money, validation. Fast, no browser.
       {
+        resolve: {
+          alias: {
+            // server-only throws outside a React Server bundle; under test we're the server, so use its no-op build.
+            'server-only': path.join(dirname, 'node_modules/server-only/empty.js'),
+          },
+        },
         test: {
           name: 'unit',
           environment: 'node',
           include: ['src/**/*.test.ts'],
+          // The shared @globalcommunityofdomainexpert/* packages import server-only: bundle them so the alias applies.
+          server: { deps: { inline: [/@globalcommunityofdomainexpert\//] } },
         },
       },
       {

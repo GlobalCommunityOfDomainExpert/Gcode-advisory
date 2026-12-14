@@ -1,4 +1,4 @@
-import type { Queryable, CallParams } from "../../infrastructure/database/types";
+import type { Queryable, CallParams } from "../../infrastructure/database";
 import { DB_ROUTES, type DbRoute, type ErrorMap } from "./routes";
 
 /**

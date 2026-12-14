@@ -1,4 +1,4 @@
-import { authSecret, directDb, ordsBaseUrl } from "./env";
+import { directDb, ordsBaseUrl } from "./env";
 import { hasDirectRoute, runDirect } from "../../server/db/direct";
 import { verifyToken } from "../../server/auth/token";
 
@@ -39,7 +39,7 @@ export async function ords<T>(path: string, { method, body, numericFields = [], 
     // same handler PL/SQL, run through node-oracledb instead of ORDS (src/server/db). The token is verified here with
     // AUTH_SECRET, as Gcode-Events and gcode.in do, and only the user id goes to the database: AUTH_PKG's key is not used.
     try {
-      const user = token ? await verifyToken(token, new TextEncoder().encode(authSecret())) : null;
+      const user = token ? await verifyToken(token) : null;
       const { getDatabase } = await import("../../infrastructure/database");
       const res = await runDirect(getDatabase, { method: verb, path, body: payload, userId: user?.userId, serverKey: headers?.["X-Server-Key"] });
       status = res?.status ?? 502;

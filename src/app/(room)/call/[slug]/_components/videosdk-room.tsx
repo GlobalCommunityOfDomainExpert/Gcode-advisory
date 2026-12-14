@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { ZohoRoom } from "./zoho-room";
+import { CallRoom } from "./call-room";
 import { withBase } from "@/lib/base-path";
 
 // Same Prebuilt version and options as GCODE Events. Pinned on purpose. The trailing slash is required: without it the host answers 302
@@ -65,7 +65,7 @@ function roomOptions(role: "expert" | "requester", origin: string): Record<strin
 
 /**
  * The advisory session in VideoSDK's Prebuilt room. The URL carries a token our server made for this person (room id and
- * "<bookingId>-<role>" as participant id), so nobody joins without a booking. It reuses the session shell of the Zoho room (clock,
+ * "<bookingId>-<role>" as participant id), so nobody joins without a booking. It reuses the session shell of the call room (clock,
  * warnings, +15 min, "you left" and "time's up" pages). On leave Prebuilt is sent to /call-left.html, a blank page of ours, and that
  * second load of the frame is how the shell knows the person left.
  */
@@ -97,5 +97,5 @@ export function VideoSdkRoom({
     });
     return `${PREBUILT_URL}?${q}`;
   }, [token, roomId, name, rest.role]);
-  return <ZohoRoom {...rest} url={url} endLoads={2} />;
+  return <CallRoom {...rest} url={url} />;
 }

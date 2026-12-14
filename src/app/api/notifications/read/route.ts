@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   const id = body.id === undefined || body.id === null ? undefined : Number(body.id);
   if (id !== undefined && (!Number.isSafeInteger(id) || id < 1)) return json({ error: "Invalid request." }, 400);
 
-  const blocked = limited([[`notifications:mark:${ctx.session.userId}`, 120, 10 * 60]]);
+  const blocked = await limited([[`notifications:mark:${ctx.session.userId}`, 120, 10 * 60]]);
   if (blocked) return blocked;
   const res = await ords<{ ok: boolean }>("/notifications/read", { body: id === undefined ? {} : { id }, token: ctx.session.token });
   return res.ok ? json({ ok: true }) : relayError(res);
