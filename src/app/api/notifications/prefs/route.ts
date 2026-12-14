@@ -10,7 +10,7 @@ const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 export async function GET() {
   const ctx = await requireProfile();
   if (isResponse(ctx)) return ctx;
-  const blocked = limited([[`notifications:prefs:${ctx.session.userId}`, 120, 10 * 60]]);
+  const blocked = await limited([[`notifications:prefs:${ctx.session.userId}`, 120, 10 * 60]]);
   if (blocked) return blocked;
   const res = await ords<NotificationPrefs>("/notifications/prefs", { token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
@@ -38,7 +38,7 @@ export async function PUT(request: Request) {
     }
   }
 
-  const blocked = limited([[`notifications:prefs-write:${ctx.session.userId}`, 60, 10 * 60]]);
+  const blocked = await limited([[`notifications:prefs-write:${ctx.session.userId}`, 60, 10 * 60]]);
   if (blocked) return blocked;
   const res = await ords<NotificationPrefs>("/notifications/prefs", { method: "PUT", body: patch, token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);

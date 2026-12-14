@@ -32,6 +32,11 @@ function Notice({ title, who, children }: { title: string; who: string; children
  * 404); this page shows the answer in the room's own full-screen look. Vendor links are never emailed: reminders point here,
  * and the room link appears only while the room is open.
  */
+/** Whether a room opening at `opensAt` is still closed, as of this request. */
+function notOpenYet(opensAt: string): boolean {
+  return Date.now() < new Date(opensAt).getTime();
+}
+
 export default async function CallPage({ params }: { params: Promise<{ slug: string }> }) {
   const session = await getSession();
   if (!session) redirect("/sign-in");
@@ -76,7 +81,7 @@ export default async function CallPage({ params }: { params: Promise<{ slug: str
   // VideoSDK rooms open later than the database's window: the booker at the start, the expert 5 minutes before it
   if (info.state === "OPEN" && info.provider === "ZOHO" && videoSdk()) {
     const opensAt = videoSdkOpensAt(info);
-    if (Date.now() < new Date(opensAt).getTime()) {
+    if (notOpenYet(opensAt)) {
       return (
         <Notice title={info.serviceTitle} who={info.otherName}>
           <OpensIn opensAt={opensAt} lead={info.role === "expert" ? "opens 5 minutes before the session" : "opens when the session starts"} />

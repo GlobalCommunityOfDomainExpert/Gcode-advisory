@@ -15,7 +15,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!isNumericId(id)) return fail("We couldn’t find that booking.", 404);
 
-  const blocked = limited([[`booking:pay:${ctx.session.userId}`, 30, 10 * 60]]);
+  const blocked = await limited([[`booking:pay:${ctx.session.userId}`, 30, 10 * 60]]);
   if (blocked) return blocked;
 
   const res = await startPayment(ctx.session.token, id);

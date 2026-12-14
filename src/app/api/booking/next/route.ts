@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const service = new URL(request.url).searchParams.get("service");
   if (!isNumericId(service)) return fail("Choose a service.");
 
-  const blocked = limited([[`booking:read:${ctx.session.userId}`, 600, 10 * 60]]);
+  const blocked = await limited([[`booking:read:${ctx.session.userId}`, 600, 10 * 60]]);
   if (blocked) return blocked;
 
   const res = await ords<NextDay[]>(`/services/${service}/next`, { token: ctx.session.token });

@@ -46,7 +46,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ kin
   if (!length || length > rule.max + 64 * 1024) return fail(`Choose ${rule.label}.`, 413);
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("multipart/form-data")) return fail("Unsupported request.", 415);
 
-  const blocked = limited([[`profile:upload:${ctx.session.userId}`, 20, 10 * 60]]);
+  const blocked = await limited([[`profile:upload:${ctx.session.userId}`, 20, 10 * 60]]);
   if (blocked) return blocked;
 
   let file: FormDataEntryValue | null;

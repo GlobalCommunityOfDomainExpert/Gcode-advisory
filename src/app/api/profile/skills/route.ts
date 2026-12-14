@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const q = (new URL(request.url).searchParams.get("q") ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);
   if (!q) return json({ skills: [] });
 
-  const blocked = limited([[`profile:skills:${ctx.session.userId}`, 300, 10 * 60]]);
+  const blocked = await limited([[`profile:skills:${ctx.session.userId}`, 300, 10 * 60]]);
   if (blocked) return blocked;
 
   // The backend parameter is `term`: ORDS reserves `q` for its own JSON filter.

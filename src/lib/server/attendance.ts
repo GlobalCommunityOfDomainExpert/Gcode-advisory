@@ -1,5 +1,5 @@
 import { ords } from "./ords";
-import { summarizeParticipants, zoho, type Zoho } from "./zoho";
+import { summarizeParticipants } from "./participants";
 import { videoSdk, type VideoSdk } from "./videosdk";
 
 /**
@@ -7,7 +7,7 @@ import { videoSdk, type VideoSdk } from "./videosdk";
  * (ATTENDED or a no-show) on its next sweep. Both roles are always reported, with 0 seconds when nobody of that role came.
  * Returns true when the report was delivered.
  */
-export async function syncAttendance(bookingId: number | string, room: string, token?: string, client: Zoho | VideoSdk | null = videoSdk() ?? zoho()): Promise<boolean> {
+export async function syncAttendance(bookingId: number | string, room: string, token?: string, client: VideoSdk | null = videoSdk()): Promise<boolean> {
   const serverKey = process.env.MEETING_SERVER_KEY;
   if (!client || !serverKey) return false;
   try {

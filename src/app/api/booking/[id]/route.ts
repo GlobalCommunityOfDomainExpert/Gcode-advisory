@@ -11,7 +11,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!isNumericId(id)) return fail("We couldn’t find that booking.", 404);
 
-  const blocked = limited([[`booking:read:${ctx.session.userId}`, 600, 10 * 60]]);
+  const blocked = await limited([[`booking:read:${ctx.session.userId}`, 600, 10 * 60]]);
   if (blocked) return blocked;
 
   const res = await ords<BookingView>(`/bookings/${id}`, { token: ctx.session.token });

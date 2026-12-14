@@ -128,7 +128,7 @@ function RescueForm({ booking, onClose, onDone }: { booking: BookingView; onClos
       footer={
         <div className="flex w-full flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Button variant="ghost" size="sm" loading={busy === "refund"} disabled={busy !== null} onClick={refund}>
-            I'd rather have my {rupees(booking.priceMinor)} back
+            I&apos;d rather have my {rupees(booking.priceMinor)} back
           </Button>
           <div className="flex items-center gap-3 sm:justify-end">
             {choice && <span className="text-small text-text-secondary hidden truncate sm:block">{choice.who} · {fmtDay(choice.startAt)}, {fmtTime(choice.startAt)}</span>}
@@ -145,7 +145,7 @@ function RescueForm({ booking, onClose, onDone }: { booking: BookingView; onClos
           <div>
             <p className="text-large text-text-primary font-bold">Your {rupees(booking.priceMinor)} is safe. Just pick a new time.</p>
             <p className="text-body text-text-secondary mt-1">
-              {first} can't make it. Choose another slot and you're set, with nothing more to pay.
+              {first} can&apos;t make it. Choose another slot and you&apos;re set, with nothing more to pay.
               {options && (
                 <>
                   {" "}Decide by <span className="text-text-primary font-semibold">{fmtDay(options.expiresAt)}, {fmtTime(options.expiresAt)}</span>.

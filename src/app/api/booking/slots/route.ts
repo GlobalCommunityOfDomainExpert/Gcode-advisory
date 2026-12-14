@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const day = q.get("day");
   if (!isNumericId(service) || !isDay(day)) return fail("Choose a service and a day.");
 
-  const blocked = limited([[`booking:read:${ctx.session.userId}`, 600, 10 * 60]]);
+  const blocked = await limited([[`booking:read:${ctx.session.userId}`, 600, 10 * 60]]);
   if (blocked) return blocked;
 
   const res = await ords<Slot[]>(`/services/${service}/slots?on_day=${day}`, { token: ctx.session.token });

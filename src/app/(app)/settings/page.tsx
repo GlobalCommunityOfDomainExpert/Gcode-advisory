@@ -9,6 +9,7 @@ import { SettingGroup, ValueLine, VisibilityTag } from "@/components/domain";
 import { ords } from "@/lib/server/ords";
 import { loadProfile } from "@/lib/server/profile";
 import { getSession } from "@/lib/server/session";
+import { sharedAuthPage } from "@/lib/server/env";
 import { ROLE_BY_NAME, ROLE_LABEL } from "@/lib/profile/types";
 import type { NotificationPrefs } from "@/lib/notifications/types";
 import type { PayoutAccount } from "@/lib/booking/types";
@@ -176,7 +177,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 )}
 
                 <SettingGroup title="Password" description="Use a strong password you don’t use elsewhere.">
-                  <PasswordReset email={a.email} />
+                  <PasswordReset href={sharedAuthPage("/forgot-password")} />
                 </SettingGroup>
 
               </div>

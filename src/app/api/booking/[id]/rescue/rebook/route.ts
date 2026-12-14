@@ -17,7 +17,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const serviceId = typeof body.serviceId === "number" ? body.serviceId : NaN;
   const startAt = typeof body.startAt === "string" ? body.startAt : "";
   if (!Number.isInteger(serviceId) || serviceId <= 0 || !ISO.test(startAt)) return fail("Choose one of the times shown.");
-  const blocked = limited([[`booking:rescue:${ctx.session.userId}`, 60, 10 * 60]]);
+  const blocked = await limited([[`booking:rescue:${ctx.session.userId}`, 60, 10 * 60]]);
   if (blocked) return blocked;
   const res = await ords<BookingView>(`/bookings/${id}/rescue/rebook`, { method: "POST", body: { serviceId, startAt }, token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);

@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Zoho } from "./zoho";
+import type { VideoSdk } from "./videosdk";
 
 const ords = vi.fn();
 vi.mock("./ords", () => ({ ords: (...a: unknown[]) => ords(...a) }));
-vi.mock("./zoho", async (orig) => ({ ...(await orig<typeof import("./zoho")>()), zoho: () => null }));
+vi.mock("./videosdk", async (orig) => ({ ...(await orig<typeof import("./videosdk")>()), videoSdk: () => null }));
 
 import { pendingAttendance, syncAttendance } from "./attendance";
 
-const client = (rows: unknown[]) => ({ getParticipants: vi.fn(async () => rows) }) as unknown as Zoho;
+const client = (rows: unknown[]) => ({ getParticipants: vi.fn(async () => rows) }) as unknown as VideoSdk;
 
 beforeEach(() => {
   ords.mockReset();
@@ -20,7 +20,7 @@ afterEach(() => {
 describe("syncAttendance", () => {
   it("reports both roles with the server key", async () => {
     ords.mockResolvedValue({ ok: true, data: { ok: true } });
-    const rows = [{ role: "presenter", joinTime: 1000, leaveTime: 301000, duration: 300000 }];
+    const rows = [{ role: "host", joinTime: 1000, leaveTime: 301000, duration: 300000 }];
     expect(await syncAttendance(7, "mk-1", "tok", client(rows))).toBe(true);
     const [path, opts] = ords.mock.calls[0];
     expect(path).toBe("/bookings/7/attendance");
@@ -34,7 +34,7 @@ describe("syncAttendance", () => {
     delete process.env.MEETING_SERVER_KEY;
     expect(await syncAttendance(7, "mk-1", "tok", client([]))).toBe(false);
     process.env.MEETING_SERVER_KEY = "key-1";
-    const broken = { getParticipants: vi.fn(async () => { throw new Error("down"); }) } as unknown as Zoho;
+    const broken = { getParticipants: vi.fn(async () => { throw new Error("down"); }) } as unknown as VideoSdk;
     expect(await syncAttendance(7, "mk-1", "tok", broken)).toBe(false);
     expect(ords).not.toHaveBeenCalled();
   });

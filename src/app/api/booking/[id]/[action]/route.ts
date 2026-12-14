@@ -19,7 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const body = await readJson(request, 2 * 1024);
   if (isResponse(body)) return body;
 
-  const blocked = limited([[`booking:${action}:${ctx.session.userId}`, 60, 10 * 60]]);
+  const blocked = await limited([[`booking:${action}:${ctx.session.userId}`, 60, 10 * 60]]);
   if (blocked) return blocked;
 
   let payload: Record<string, string> = {};

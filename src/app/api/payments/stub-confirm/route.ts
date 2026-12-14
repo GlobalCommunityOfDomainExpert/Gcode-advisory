@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const outcome = body.outcome === "FAILURE" ? "FAILURE" : body.outcome === "SUCCESS" ? "SUCCESS" : "";
   if (!/^STUB_[a-f0-9]{32}$/.test(orderId) || !outcome) return fail("That payment couldn’t be found.");
 
-  const blocked = limited([[`booking:pay:${ctx.session.userId}`, 30, 10 * 60]]);
+  const blocked = await limited([[`booking:pay:${ctx.session.userId}`, 30, 10 * 60]]);
   if (blocked) return blocked;
 
   const res = await ords<BookingView>(`/payments/${orderId}/stub-confirm`, { body: { outcome }, token: ctx.session.token });

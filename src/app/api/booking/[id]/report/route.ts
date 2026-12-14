@@ -16,7 +16,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const body = await readJson(request, 4 * 1024);
   if (isResponse(body)) return body;
-  const blocked = limited([[`booking:report:${ctx.session.userId}`, 20, 10 * 60]]);
+  const blocked = await limited([[`booking:report:${ctx.session.userId}`, 20, 10 * 60]]);
   if (blocked) return blocked;
 
   const type = typeof body.type === "string" ? body.type.trim() : "";

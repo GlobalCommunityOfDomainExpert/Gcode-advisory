@@ -19,7 +19,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ sect
   const parsed = parseSection(ctx.role, section as SectionId, body);
   if (!parsed.ok) return fail(parsed.error);
 
-  const blocked = limited([[`profile:write:${ctx.session.userId}`, 120, 10 * 60]]);
+  const blocked = await limited([[`profile:write:${ctx.session.userId}`, 120, 10 * 60]]);
   if (blocked) return blocked;
 
   const saved = await ords(`/profiles/me/${section}`, { method: "PUT", body: parsed.patch, token: ctx.session.token });
