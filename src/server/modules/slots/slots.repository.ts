@@ -1,3 +1,4 @@
+import { isPostgres } from "../../db/dialect";
 import { standalone, type DbSource } from "../../db/transaction";
 import type { ExpertSchedule } from "./slots.schemas";
 
@@ -24,7 +25,7 @@ export function createSlotsRepository(source: DbSource = standalone) {
   return {
     async expertOfService(serviceId: string): Promise<string | null> {
       const [row] = await rows<{ user_id: string }>(
-        `SELECT TO_CHAR(user_id, 'TM9') AS user_id FROM gcode_services WHERE id = TO_NUMBER(:serviceId)`,
+        `SELECT CAST(user_id AS VARCHAR(40)) AS user_id FROM gcode_services WHERE id = TO_NUMBER(:serviceId)`,
         { serviceId },
       );
       return row?.user_id ?? null;
@@ -39,7 +40,7 @@ export function createSlotsRepository(source: DbSource = standalone) {
       const { sql: ids, binds } = idList(userIds);
 
       const experts = await rows<{ user_id: string; provider: number; can_paid: number }>(
-        `SELECT TO_CHAR(u.user_id, 'TM9') AS user_id,
+        `SELECT CAST(u.user_id AS VARCHAR(40)) AS user_id,
                 CASE WHEN p.published = 'Y' AND p.engagement = 'PROVIDER' AND ro.role_name = 'EXPERT' THEN 1 ELSE 0 END AS provider,
                 gcode_can_take_paid(u.user_id) AS can_paid
            FROM gcode_users u
@@ -70,7 +71,7 @@ export function createSlotsRepository(source: DbSource = standalone) {
         id: number; user_id: string; title: string; description: string | null; duration_min: number; buffer_min: number;
         rate_minor: number | null; window_mode: string; window_start: string | null; window_end: string | null;
       }>(
-        `SELECT s.id, TO_CHAR(s.user_id, 'TM9') AS user_id, NVL(t.name, 'Session') AS title, s.description, s.duration_min,
+        `SELECT s.id, CAST(s.user_id AS VARCHAR(40)) AS user_id, COALESCE(t.name, 'Session') AS title, s.description, s.duration_min,
                 s.buffer_min, s.rate_minor, s.window_mode, TO_CHAR(s.window_start, 'YYYY-MM-DD') AS window_start,
                 TO_CHAR(s.window_end, 'YYYY-MM-DD') AS window_end
            FROM gcode_services s LEFT JOIN gcode_service_types t ON t.id = s.service_type_id
@@ -94,20 +95,21 @@ export function createSlotsRepository(source: DbSource = standalone) {
       }
 
       const daysOff = await rows<{ user_id: string; date_from: string; date_to: string }>(
-        `SELECT TO_CHAR(user_id, 'TM9') AS user_id, TO_CHAR(date_from, 'YYYY-MM-DD') AS date_from, TO_CHAR(date_to, 'YYYY-MM-DD') AS date_to
+        `SELECT CAST(user_id AS VARCHAR(40)) AS user_id, TO_CHAR(date_from, 'YYYY-MM-DD') AS date_from, TO_CHAR(date_to, 'YYYY-MM-DD') AS date_to
            FROM gcode_days_off WHERE user_id IN (${ids})`,
         binds,
       );
       for (const d of daysOff) out.get(d.user_id)?.daysOff.push({ from: d.date_from, to: d.date_to });
 
+      const now = isPostgres() ? "now()" : "SYSTIMESTAMP";
       // an unpaid booking stops blocking once its 15 minutes are up, whether or not the sweeper has run
       const busy = await rows<{ user_id: string; start_at: string; end_at: string }>(
-        `SELECT TO_CHAR(expert_id, 'TM9') AS user_id, TO_CHAR(SYS_EXTRACT_UTC(start_at), ${ISO}) AS start_at,
+        `SELECT CAST(expert_id AS VARCHAR(40)) AS user_id, TO_CHAR(SYS_EXTRACT_UTC(start_at), ${ISO}) AS start_at,
                 TO_CHAR(SYS_EXTRACT_UTC(end_at), ${ISO}) AS end_at
            FROM gcode_bookings
           WHERE expert_id IN (${ids})
-            AND (status IN ('PENDING', 'SCHEDULED') OR (status = 'PENDING_PAYMENT' AND expires_at > SYSTIMESTAMP))
-            AND end_at > SYSTIMESTAMP - INTERVAL '1' DAY`,
+            AND (status IN ('PENDING', 'SCHEDULED') OR (status = 'PENDING_PAYMENT' AND expires_at > ${now}))
+            AND end_at > ${now} - INTERVAL '1' DAY`,
         binds,
       );
       for (const b of busy) out.get(b.user_id)?.busy.push({ startMs: Date.parse(b.start_at), endMs: Date.parse(b.end_at) });

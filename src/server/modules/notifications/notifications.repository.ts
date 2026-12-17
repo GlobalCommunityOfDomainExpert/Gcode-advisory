@@ -1,3 +1,4 @@
+import { isPostgres } from "../../db/dialect";
 import { standalone, type DbSource } from "../../db/transaction";
 
 // Plain SQL for GCODE_NOTIFICATIONS and GCODE_NOTIFY_PREFS (grants: docs/sql/app-user/notifications.sql).
@@ -37,7 +38,7 @@ export function createNotificationsRepository(source: DbSource = standalone) {
       const db = await source();
       const { rows } = await db.query<NotificationRow & Record<string, unknown>>(
         `SELECT id, type, title, body, link,
-                TO_CHAR(SYS_EXTRACT_UTC(FROM_TZ(created_at, DBTIMEZONE)), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
+                TO_CHAR(${isPostgres() ? "created_at" : "SYS_EXTRACT_UTC(FROM_TZ(created_at, DBTIMEZONE))"}, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at,
                 CASE WHEN read_at IS NULL THEN 1 ELSE 0 END AS unread
            FROM gcode_notifications
           WHERE user_id = TO_NUMBER(:userId) AND in_app = 'Y'
@@ -53,7 +54,7 @@ export function createNotificationsRepository(source: DbSource = standalone) {
       const db = await source();
       const one = id === null ? "" : " AND id = :id";
       await db.execute(
-        `UPDATE gcode_notifications SET read_at = SYSTIMESTAMP
+        `UPDATE gcode_notifications SET read_at = ${isPostgres() ? "CURRENT_TIMESTAMP" : "SYSTIMESTAMP"}
           WHERE user_id = TO_NUMBER(:userId) AND read_at IS NULL${one}`,
         id === null ? { userId } : { userId, id },
       );
@@ -74,7 +75,7 @@ export function createNotificationsRepository(source: DbSource = standalone) {
       await db.execute(
         `MERGE INTO gcode_notify_prefs t USING (SELECT TO_NUMBER(:userId) AS user_id FROM dual) s ON (t.user_id = s.user_id)
           WHEN MATCHED THEN UPDATE SET email_on = :emailOn, in_app_on = :inAppOn, quiet_on = :quietOn,
-               quiet_from_min = :fromMin, quiet_to_min = :toMin, updated_at = SYSTIMESTAMP
+               quiet_from_min = :fromMin, quiet_to_min = :toMin, updated_at = ${isPostgres() ? "CURRENT_TIMESTAMP" : "SYSTIMESTAMP"}
           WHEN NOT MATCHED THEN INSERT (user_id, email_on, in_app_on, quiet_on, quiet_from_min, quiet_to_min)
                VALUES (s.user_id, :emailOn, :inAppOn, :quietOn, :fromMin, :toMin)`,
         { userId, emailOn: p.email_on, inAppOn: p.in_app_on, quietOn: p.quiet_on, fromMin: p.quiet_from_min, toMin: p.quiet_to_min },

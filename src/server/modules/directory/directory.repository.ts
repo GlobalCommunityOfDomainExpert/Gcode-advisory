@@ -1,3 +1,4 @@
+import { isPostgres } from "../../db/dialect";
 import { standalone, type DbSource } from "../../db/transaction";
 import { idList } from "../slots/slots.repository";
 import type { DirectoryParams } from "./directory.schemas";
@@ -17,7 +18,7 @@ const BOOKABLE = `CASE WHEN p.engagement = 'PROVIDER' AND EXISTS (
     SELECT 1 FROM gcode_services sv WHERE sv.user_id = u.user_id AND ${PAYABLE}
        AND EXISTS (SELECT 1 FROM gcode_service_availability a WHERE a.service_id = sv.id)) THEN 1 ELSE 0 END`;
 
-const PERSON = `TO_CHAR(u.user_id, 'TM9') AS user_id, u.full_name, u.profile_photo_url, u.location, u.short_bio, p.headline, p.engagement, p.public_slug`;
+const PERSON = `CAST(u.user_id AS VARCHAR(40)) AS user_id, u.full_name, u.profile_photo_url, u.location, u.short_bio, p.headline, p.engagement, p.public_slug`;
 
 export interface PersonRow {
   user_id: string;
@@ -69,6 +70,14 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     /** The public side never trusts the stored flags: published experts are re-scored, and unpublished below 100%. */
     async gate(userId: string | null): Promise<void> {
       const db = await source();
+      if (isPostgres()) {
+        await db.query(
+          `SELECT gcode_recompute(user_id) FROM (SELECT user_id FROM gcode_profiles
+             WHERE published = 'Y' AND (CAST(:userId AS text) IS NULL OR user_id = TO_NUMBER(:userId)) LIMIT 500) r`,
+          { userId },
+        );
+        return;
+      }
       await db.execute(
         `BEGIN
            FOR r IN (SELECT user_id FROM gcode_profiles
@@ -83,7 +92,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     },
 
     async paymentsEnabled(): Promise<boolean> {
-      const [row] = await rows<{ on_flag: number }>(`SELECT gcode_payments_enabled AS on_flag FROM dual`);
+      const [row] = await rows<{ on_flag: number }>(`SELECT gcode_payments_enabled() AS on_flag FROM dual`);
       return row?.on_flag === 1;
     },
 
@@ -91,32 +100,32 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     search(f: DirectoryParams) {
       const like = f.term === null ? null : `%${f.term.replace(/[\\%_]/g, "\\$&")}%`;
       return rows<PersonRow & { tot: number; nbook: number }>(
-        `SELECT x.*, COUNT(*) OVER () AS tot, NVL(SUM(x.bk) OVER (), 0) AS nbook
+        `SELECT x.*, COUNT(*) OVER () AS tot, COALESCE(SUM(x.bk) OVER (), 0) AS nbook
            FROM (
              SELECT ${PERSON}, u.user_id AS id_num, ${BOOKABLE} AS bk,
                     (SELECT MAX(rt.rating_avg) FROM v_gcode_user_rating rt WHERE rt.user_id = u.user_id) AS rate_avg,
                     (SELECT MIN(sv.rate_minor) FROM gcode_services sv WHERE sv.user_id = u.user_id AND sv.rate_minor IS NOT NULL) AS price_from
                ${LISTED}
               WHERE ${ON_SHOW}
-                AND (:pat IS NULL
+                AND (CAST(:pat AS VARCHAR(4000)) IS NULL
                   OR LOWER(u.full_name) LIKE :pat ESCAPE '\\'
-                  OR LOWER(NVL(p.headline, ' ')) LIKE :pat ESCAPE '\\'
+                  OR LOWER(COALESCE(p.headline, ' ')) LIKE :pat ESCAPE '\\'
                   OR EXISTS (SELECT 1 FROM gcode_profile_skills ps JOIN gcode_skills sk ON sk.id = ps.skill_id
                               WHERE ps.user_id = u.user_id AND sk.name_key LIKE :pat ESCAPE '\\')
                   OR EXISTS (SELECT 1 FROM gcode_expert_domains ed JOIN gcode_domains d ON d.id = ed.domain_id
                               WHERE ed.user_id = u.user_id AND LOWER(d.name) LIKE :pat ESCAPE '\\'))
-                AND (:dom IS NULL OR EXISTS (SELECT 1 FROM gcode_expert_domains ed JOIN gcode_domains d ON d.id = ed.domain_id
+                AND (CAST(:dom AS VARCHAR(400)) IS NULL OR EXISTS (SELECT 1 FROM gcode_expert_domains ed JOIN gcode_domains d ON d.id = ed.domain_id
                                               WHERE ed.user_id = u.user_id AND LOWER(d.name) = :dom))
-                AND (:loc IS NULL OR LOWER(u.location) = :loc)
-                AND ((:svc IS NULL AND :pmin IS NULL AND :pmax IS NULL)
+                AND (CAST(:loc AS VARCHAR(400)) IS NULL OR LOWER(u.location) = :loc)
+                AND ((CAST(:svc AS VARCHAR(400)) IS NULL AND CAST(:pmin AS NUMERIC) IS NULL AND CAST(:pmax AS NUMERIC) IS NULL)
                   OR EXISTS (SELECT 1 FROM gcode_services sv LEFT JOIN gcode_service_types st ON st.id = sv.service_type_id
                               WHERE sv.user_id = u.user_id AND ${PAYABLE}
-                                AND (:svc IS NULL OR LOWER(st.name) = :svc)
-                                AND (:pmin IS NULL OR sv.rate_minor >= :pmin)
-                                AND (:pmax IS NULL OR sv.rate_minor <= :pmax)))
+                                AND (CAST(:svc AS VARCHAR(400)) IS NULL OR LOWER(st.name) = :svc)
+                                AND (CAST(:pmin AS NUMERIC) IS NULL OR sv.rate_minor >= :pmin)
+                                AND (CAST(:pmax AS NUMERIC) IS NULL OR sv.rate_minor <= :pmax)))
            ) x
           WHERE :only_bookable = 0 OR x.bk = 1
-          ORDER BY CASE WHEN :sort_by = 'rating' THEN NVL(x.rate_avg, 0) END DESC NULLS LAST,
+          ORDER BY CASE WHEN :sort_by = 'rating' THEN COALESCE(x.rate_avg, 0) END DESC NULLS LAST,
                    x.bk DESC,
                    CASE WHEN :sort_by = 'price' THEN x.price_from END ASC NULLS LAST,
                    x.rate_avg DESC NULLS LAST, x.full_name, x.id_num
@@ -135,7 +144,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
 
     /** Whose slug this is, published or not. */
     async ownerOfSlug(slug: string): Promise<string | null> {
-      const [row] = await rows<{ user_id: string }>(`SELECT TO_CHAR(user_id, 'TM9') AS user_id FROM gcode_profiles WHERE public_slug = :slug`, {
+      const [row] = await rows<{ user_id: string }>(`SELECT CAST(user_id AS VARCHAR(40)) AS user_id FROM gcode_profiles WHERE public_slug = :slug`, {
         slug: slug.toLowerCase(),
       });
       return row?.user_id ?? null;
@@ -148,6 +157,10 @@ export function createDirectoryRepository(source: DbSource = standalone) {
 
     async slugFor(userId: string): Promise<string | null> {
       const db = await source();
+      if (isPostgres()) {
+        const [row] = await rows<{ slug: string | null }>(`SELECT gcode_public_slug(TO_NUMBER(:userId)) AS slug`, { userId });
+        return row?.slug ?? null;
+      }
       const out = await db.call<{ slug: string | null }>(`BEGIN :slug := gcode_public_slug(TO_NUMBER(:userId)); COMMIT; END;`, {
         userId,
         slug: { out: "string" },
@@ -157,20 +170,20 @@ export function createDirectoryRepository(source: DbSource = standalone) {
 
     /** Everyone on show, for matching a guest preview reference. */
     listed() {
-      return rows<{ user_id: string; public_slug: string | null }>(`SELECT TO_CHAR(p.user_id, 'TM9') AS user_id, p.public_slug ${LISTED} WHERE ${ON_SHOW}`);
+      return rows<{ user_id: string; public_slug: string | null }>(`SELECT CAST(p.user_id AS VARCHAR(40)) AS user_id, p.public_slug ${LISTED} WHERE ${ON_SHOW}`);
     },
 
     ratings(userIds: string[]) {
       return perUser<{ user_id: string; rating_count: number; rating_avg: number }>(
         userIds,
-        (ids) => `SELECT TO_CHAR(user_id, 'TM9') AS user_id, rating_count, rating_avg FROM v_gcode_user_rating WHERE user_id IN (${ids})`,
+        (ids) => `SELECT CAST(user_id AS VARCHAR(40)) AS user_id, rating_count, rating_avg FROM v_gcode_user_rating WHERE user_id IN (${ids})`,
       );
     },
 
     skills(userIds: string[]) {
       return perUser<{ user_id: string; name: string }>(
         userIds,
-        (ids) => `SELECT TO_CHAR(ps.user_id, 'TM9') AS user_id, sk.name FROM gcode_profile_skills ps
+        (ids) => `SELECT CAST(ps.user_id AS VARCHAR(40)) AS user_id, sk.name FROM gcode_profile_skills ps
                     JOIN gcode_skills sk ON sk.id = ps.skill_id WHERE ps.user_id IN (${ids}) ORDER BY ps.user_id, sk.name`,
       );
     },
@@ -178,7 +191,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     domains(userIds: string[]) {
       return perUser<{ user_id: string; name: string }>(
         userIds,
-        (ids) => `SELECT TO_CHAR(ed.user_id, 'TM9') AS user_id, d.name FROM gcode_expert_domains ed
+        (ids) => `SELECT CAST(ed.user_id AS VARCHAR(40)) AS user_id, d.name FROM gcode_expert_domains ed
                     JOIN gcode_domains d ON d.id = ed.domain_id WHERE ed.user_id IN (${ids}) ORDER BY ed.user_id, d.sort_order`,
       );
     },
@@ -187,7 +200,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     async withPaidService(userIds: string[]): Promise<Set<string>> {
       const found = await perUser<{ user_id: string }>(
         userIds,
-        (ids) => `SELECT DISTINCT TO_CHAR(s.user_id, 'TM9') AS user_id FROM gcode_services s WHERE s.user_id IN (${ids})
+        (ids) => `SELECT DISTINCT CAST(s.user_id AS VARCHAR(40)) AS user_id FROM gcode_services s WHERE s.user_id IN (${ids})
                     AND s.rate_minor > 0 AND EXISTS (SELECT 1 FROM gcode_service_availability a WHERE a.service_id = s.id)`,
       );
       return new Set(found.map((r) => r.user_id));
@@ -219,7 +232,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
           GROUP BY st.name ORDER BY st.name FETCH FIRST 100 ROWS ONLY`,
       );
       const [max] = await rows<{ max_price: number }>(
-        `SELECT NVL(MAX(sv.rate_minor), 0) AS max_price
+        `SELECT COALESCE(MAX(sv.rate_minor), 0) AS max_price
            FROM gcode_services sv JOIN gcode_profiles p ON p.user_id = sv.user_id AND ${ON_SHOW}
           WHERE ${PAYABLE}`,
       );
