@@ -1,5 +1,6 @@
 /** Browser side of the booking API. Talks only to our own /api/booking and /api/payments routes. */
 import type { BookingAction, CallClockInfo, CancelQuote, RescueOptions, BookingRating, BookingView, DayCount, NextDay, PaymentOrder, ProblemReport, ReportType, Slot } from "./types";
+import { withBase } from "../base-path";
 
 export interface ApiResult<T> {
   ok: boolean;
@@ -11,7 +12,7 @@ export interface ApiResult<T> {
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
   try {
-    const res = await fetch(path, { credentials: "same-origin", cache: "no-store", ...init });
+    const res = await fetch(withBase(path), { credentials: "same-origin", cache: "no-store", ...init });
     const json = (await res.json().catch(() => null)) as ({ error?: string } & T) | null;
     if (!res.ok) {
       const fallback = res.status === 429 ? "Too many requests. Please wait a moment." : "Something went wrong. Please try again.";

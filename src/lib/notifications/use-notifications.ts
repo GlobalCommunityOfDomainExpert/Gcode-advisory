@@ -8,7 +8,7 @@ const POLL_MS = 60_000;
 
 async function post(path: string, body: unknown) {
   try {
-    await fetch(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    await fetch(withBase(path), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
     /* the next poll puts things right */
   }

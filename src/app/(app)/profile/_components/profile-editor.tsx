@@ -13,6 +13,7 @@ import { completion, listedIn, nextStep, TAB_DESC, TAB_VISIBILITY, TABS } from "
 import { sectionBody } from "@/lib/profile/sections";
 import { ROLE_LABEL, type Completion, type FileKind, type ProfileDoc, type ProfileLists, type SectionId } from "@/lib/profile/types";
 import { TabBody, type TabContext } from "./tab-bodies";
+import { withBase } from "@/lib/base-path";
 
 const TAB_ICON: Record<SectionId, LucideIcon> = {
   basic: UserRound,
@@ -36,7 +37,7 @@ interface ApiView {
 
 async function call(method: string, path: string, body?: unknown, form?: FormData): Promise<{ ok: true; data: ApiView } | { ok: false; status: number; error: string }> {
   try {
-    const res = await fetch(path, {
+    const res = await fetch(withBase(path), {
       method,
       credentials: "same-origin",
       headers: form ? undefined : { "Content-Type": "application/json" },
