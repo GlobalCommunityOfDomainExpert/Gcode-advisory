@@ -4,7 +4,7 @@ import { CalendarX, UserX } from "lucide-react";
 import { BackLink, PageHeader } from "@/components/layout";
 import { ButtonLink } from "@/components/atoms";
 import { EmptyState } from "@/components/molecules";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
 import { findRescueOffer } from "@/lib/server/rescue";
 import type { ExpertPage } from "@/lib/booking/types";
@@ -20,7 +20,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   const { expertId } = await params;
   if (!/^\d{1,40}$/.test(expertId)) notFound();
 
-  const res = await ords<ExpertPage>(`/directory/experts/${expertId}`, { token: session.token });
+  const res = await backend<ExpertPage>(`/directory/experts/${expertId}`, { token: session.token });
   if (!res.ok) {
     if (res.status === 404) notFound();
     return <EmptyState icon={UserX} title="We couldn’t load this expert" description="Please refresh the page in a moment." />;

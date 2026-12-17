@@ -1,6 +1,6 @@
 import { isResponse, json, limited } from "@/lib/server/guard";
 import { requireProfile } from "@/lib/server/profile";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 
 /** Type-ahead for the skills field: approved skills whose name (or a word in it) starts with `q`. */
 export async function GET(request: Request) {
@@ -13,8 +13,8 @@ export async function GET(request: Request) {
   const blocked = await limited([[`profile:skills:${ctx.session.userId}`, 300, 10 * 60]]);
   if (blocked) return blocked;
 
-  // The backend parameter is `term`: ORDS reserves `q` for its own JSON filter.
-  const res = await ords<unknown>(`/profiles/skills?term=${encodeURIComponent(q)}`, { token: ctx.session.token });
+  // The backend parameter is `term`.
+  const res = await backend<unknown>(`/profiles/skills?term=${encodeURIComponent(q)}`, { token: ctx.session.token });
   if (!res.ok || !Array.isArray(res.data)) return json({ skills: [] });
   return json({ skills: res.data.filter((s): s is string => typeof s === "string").slice(0, 8) });
 }

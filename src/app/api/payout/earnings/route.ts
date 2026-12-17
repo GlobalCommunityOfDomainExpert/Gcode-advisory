@@ -1,6 +1,6 @@
 import { isResponse, json, limited } from "@/lib/server/guard";
 import { relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { Earnings } from "@/lib/booking/types";
 
@@ -10,6 +10,6 @@ export async function GET() {
   if (isResponse(ctx)) return ctx;
   const blocked = await limited([[`payout:earnings:${ctx.session.userId}`, 60, 10 * 60]]);
   if (blocked) return blocked;
-  const res = await ords<Earnings>("/payouts/earnings", { token: ctx.session.token });
+  const res = await backend<Earnings>("/payouts/earnings", { token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }

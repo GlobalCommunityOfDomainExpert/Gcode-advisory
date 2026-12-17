@@ -1,5 +1,5 @@
 import { checkOrigin, fail, isResponse, json, limited } from "@/lib/server/guard";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 
 interface Reply {
@@ -13,7 +13,7 @@ async function run(request: Request, method: "POST" | "DELETE") {
   if (isResponse(ctx)) return ctx;
   const blocked = await limited([[`account:deactivate:${ctx.session.userId}`, 20, 10 * 60]]);
   if (blocked) return blocked;
-  const res = await ords<Reply>("/profiles/account/deactivate", { method, body: method === "POST" ? {} : undefined, token: ctx.session.token });
+  const res = await backend<Reply>("/profiles/account/deactivate", { method, body: method === "POST" ? {} : undefined, token: ctx.session.token });
   if (!res.ok) return fail(method === "POST" ? "Could not deactivate. Please try again." : "Could not reactivate. Please try again.", 502);
   return json({ deactivated: res.data.deactivated });
 }

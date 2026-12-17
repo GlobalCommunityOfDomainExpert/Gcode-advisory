@@ -1,9 +1,9 @@
 import { runDirect } from "../../server/db/direct";
 import { verifyToken } from "../../server/auth/token";
 
-export type OrdsResult<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
+export type BackendResult<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
 
-interface OrdsOptions {
+interface BackendOptions {
   /** Defaults to POST when there is a body, GET otherwise. */
   method?: "GET" | "POST" | "PUT" | "DELETE";
   body?: unknown;
@@ -22,10 +22,10 @@ const BIG_ID_FIELDS = /("(?:user_id|sub)"\s*:\s*)(\d{15,})/g;
 
 /**
  * The app's backend calls, run in this process against the database: the TypeScript ports first, otherwise the PL/SQL
- * block in src/server/db. Nothing goes over HTTP; the name and the path-style arguments are left from when it did.
+ * block in src/server/db. Calls are addressed by method and path; nothing goes over HTTP.
  * `message` is for matching and logs; routes decide what the user is allowed to read.
  */
-export async function ords<T>(path: string, { method, body, numericFields = [], token, headers }: OrdsOptions = {}): Promise<OrdsResult<T>> {
+export async function backend<T>(path: string, { method, body, numericFields = [], token, headers }: BackendOptions = {}): Promise<BackendResult<T>> {
   let payload = body === undefined ? undefined : JSON.stringify(body);
   for (const field of numericFields) {
     payload = payload?.replace(new RegExp(`("${field}"\\s*:\\s*)"(\\d{1,40})"`), "$1$2");

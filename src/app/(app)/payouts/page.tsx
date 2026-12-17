@@ -7,7 +7,7 @@ import { Badge, ButtonLink, Icon, SectionLabel } from "@/components/atoms";
 import type { BadgeTone } from "@/components/atoms";
 import { Banner, EmptyState } from "@/components/molecules";
 import { fmtDay, rupees as price } from "@/lib/booking/time";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
 import type { Earnings, EarningStatus, PayoutAccount, PayoutStatus } from "@/lib/booking/types";
 
@@ -69,8 +69,8 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const filter = FILTERS.some(([k]) => k === rawFilter) ? (rawFilter as string) : "all";
 
   const [earn, acct] = await Promise.all([
-    ords<Earnings>("/payouts/earnings", { token: session.token }),
-    ords<PayoutAccount>("/payouts/account", { token: session.token }),
+    backend<Earnings>("/payouts/earnings", { token: session.token }),
+    backend<PayoutAccount>("/payouts/account", { token: session.token }),
   ]);
 
   if (!earn.ok || !acct.ok) {

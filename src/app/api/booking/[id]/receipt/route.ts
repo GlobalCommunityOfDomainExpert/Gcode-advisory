@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited } from "@/lib/server/guard";
 import { isNumericId, relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { Receipt } from "@/lib/booking/types";
 
@@ -12,6 +12,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!isNumericId(id)) return fail("We couldn’t find that receipt.", 404);
   const blocked = await limited([[`booking:receipt:${ctx.session.userId}`, 60, 10 * 60]]);
   if (blocked) return blocked;
-  const res = await ords<Receipt>(`/bookings/${id}/receipt`, { token: ctx.session.token });
+  const res = await backend<Receipt>(`/bookings/${id}/receipt`, { token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }

@@ -1,4 +1,4 @@
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import type { BookingList, BookingView, RescueExpert, RescueOptions } from "@/lib/booking/types";
 
 export interface RescueOffer {
@@ -14,10 +14,10 @@ export interface RescueOffer {
  * same service there carries on with the paid session instead of starting a new booking that asks for payment.
  */
 export async function findRescueOffer(token: string, expertId: string): Promise<RescueOffer | null> {
-  const mine = await ords<BookingList>("/bookings/me?tab=upcoming&page_skip=0&page_len=20", { token });
+  const mine = await backend<BookingList>("/bookings/me?tab=upcoming&page_skip=0&page_len=20", { token });
   const booking = mine.ok ? mine.data.items.find((b) => b.role === "requester" && b.actions.includes("rescue")) : undefined;
   if (!booking) return null;
-  const opts = await ords<RescueOptions>(`/bookings/${booking.id}/rescue`, { token });
+  const opts = await backend<RescueOptions>(`/bookings/${booking.id}/rescue`, { token });
   if (!opts.ok) return null;
   const o = opts.data;
   const offer: { serviceId: number; slots: string[] } | RescueExpert | undefined = o.sameExpert?.expertId === expertId ? o.sameExpert : o.others.find((x) => x.expertId === expertId);

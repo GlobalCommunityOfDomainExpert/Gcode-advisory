@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CashfreeError, type Cashfree } from "@globalcommunityofdomainexpert/cashfree";
 import { bookingOfOrder, handleWebhook, maskUpi, processPayouts, processRefunds, reconcile, runPaymentJobs, savePayoutAccount, startPayment, verifyOrder, type ServerApi } from "./payments";
 
-vi.mock("./ords", () => ({ ords: vi.fn() }));
+vi.mock("./backend", () => ({ backend: vi.fn() }));
 vi.mock("./env", () => ({ siteOrigin: () => "https://app.test" }));
 
 /** A backend call that answers by path and records what it was sent. */

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ButtonLink } from "@/components/atoms";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
 import { previewCall, resolveCall, videoSdkOpensAt } from "@/lib/server/meeting";
 import { videoSdk } from "@/lib/server/videosdk";
@@ -45,7 +45,7 @@ export default async function CallPage({ params }: { params: Promise<{ slug: str
   const slug = raw.toLowerCase();
   if (!SLUG.test(slug)) notFound();
 
-  const res = await ords<JoinInfo>(`/bookings/call/${slug}`, { token: session.token });
+  const res = await backend<JoinInfo>(`/bookings/call/${slug}`, { token: session.token });
   if (!res.ok) {
     if (res.status === 404) notFound();
     if (res.status === 409) {

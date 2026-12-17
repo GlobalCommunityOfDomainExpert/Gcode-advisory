@@ -5,7 +5,7 @@ import { parseDay } from "../modules/slots/slots.schemas";
 import { slotsService } from "../modules/slots/slots.service";
 import { ServiceError } from "./service-error";
 
-// Handlers that are now TypeScript. ords() tries these first, so callers keep the same paths and JSON;
+// Handlers that are now TypeScript. backend() tries these first, so callers keep the same paths and JSON;
 // anything not listed here still runs its PL/SQL block (src/server/db).
 
 interface Ported {

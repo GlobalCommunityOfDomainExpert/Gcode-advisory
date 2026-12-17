@@ -9,7 +9,7 @@ import { ShareButton } from "@/components/profile-view/share-button";
 import { getSession } from "@/lib/server/session";
 import { siteUrl } from "@/lib/server/env";
 import { loadProfile } from "@/lib/server/profile";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { DAY_LABEL } from "@/lib/profile/services";
 import { fmtDay, fmtTime } from "@/lib/booking/time";
 import { DAY_KEYS, ROLE_BY_NAME, ROLE_LABEL, type ProfileDoc, type Service } from "@/lib/profile/types";
@@ -86,13 +86,13 @@ export default async function ProfileViewPage() {
   // The next free time, only for a published expert (the public page already knows it).
   let availability: string | null = null;
   if (role === "expert" && doc.published && doc.publicSlug) {
-    const pub = await ords<PublicExpert>(`/directory/public/${encodeURIComponent(doc.publicSlug)}`);
+    const pub = await backend<PublicExpert>(`/directory/public/${encodeURIComponent(doc.publicSlug)}`);
     const next = pub.ok ? pub.data.services.map((s) => s.nextSlotAt).filter((x): x is string => !!x).sort()[0] : null;
     if (next) availability = `Next available · ${fmtDay(next)} · ${fmtTime(next)}`;
   }
 
   // The ratings this person has received (as an expert from bookers, as a booker from experts). Nothing is shown until there is one.
-  const reviews = await ords<ReviewSummary>("/bookings/reviews", { token: session.token });
+  const reviews = await backend<ReviewSummary>("/bookings/reviews", { token: session.token });
   const received = reviews.ok && reviews.data.count > 0 && reviews.data.average !== undefined ? reviews.data : null;
 
   const serviceItems: ServiceItem[] = services.map((s, i) => ({

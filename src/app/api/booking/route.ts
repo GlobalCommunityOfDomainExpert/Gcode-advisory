@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
 import { isInstant, isNumericId, relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { BookingView } from "@/lib/booking/types";
 
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (blocked) return blocked;
 
   // The caller's id comes from the session token the backend verifies; it is never sent in the body.
-  const res = await ords<BookingView>("/bookings/", {
+  const res = await backend<BookingView>("/bookings/", {
     body: { serviceId: Number(serviceId), startAt, note },
     token: ctx.session.token,
   });

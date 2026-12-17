@@ -6,7 +6,7 @@ import { ButtonLink } from "@/components/atoms";
 import { getSession } from "@/lib/server/session";
 import { BackLink } from "@/components/layout";
 import { EmptyState } from "@/components/molecules";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { clientIp } from "@/lib/server/guard";
 import { hit } from "@/lib/server/rate-limit";
 import type { GuestExpertProfile } from "@/lib/booking/types";
@@ -34,7 +34,7 @@ export default async function GuestPreviewPage({ params }: { params: Promise<{ r
     return <EmptyState icon={Users} title="Too many requests" description="Please wait a few minutes and try again." />;
   }
 
-  const res = await ords<GuestExpertProfile>(`/directory/guest/${ref}`);
+  const res = await backend<GuestExpertProfile>(`/directory/guest/${ref}`);
   if (!res.ok) {
     // An old link: the expert may have been unpublished since. Say so and offer the directory, rather than a dead-end 404.
     if (res.status === 404) {

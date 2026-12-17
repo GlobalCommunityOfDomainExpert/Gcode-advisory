@@ -1,4 +1,4 @@
-import { ords } from "./ords";
+import { backend } from "./backend";
 import { videoSdk, type VideoSdk } from "./videosdk";
 import type { JoinInfo } from "@/lib/booking/types";
 
@@ -42,14 +42,14 @@ async function resolveVideoSdk(token: string, info: JoinInfo, vsdk: VideoSdk, se
     let room = info.room;
     if (!room) {
       const made = await vsdk.createRoom();
-      const reported = await ords<{ ok: boolean }>(`/bookings/${info.bookingId}/room`, {
+      const reported = await backend<{ ok: boolean }>(`/bookings/${info.bookingId}/room`, {
         body: { provider: "ZOHO", room: made, url: "https://videosdk.invalid/" },
         headers: { "X-Server-Key": serverKey },
         token,
       });
       if (!reported.ok) return { kind: "unavailable", reason: "failed" };
       // Two people can arrive together: the database keeps the first room. An unused empty room costs nothing, so a lost one is just dropped.
-      const again = await ords<JoinInfo>(`/bookings/call/${info.slug}`, { token });
+      const again = await backend<JoinInfo>(`/bookings/call/${info.slug}`, { token });
       room = again.ok ? again.data.room : undefined;
       if (!room) return { kind: "unavailable", reason: "failed" };
     }

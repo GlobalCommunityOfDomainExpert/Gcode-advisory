@@ -2,18 +2,16 @@ import type { Queryable, CallParams } from "../../infrastructure/database";
 import { DB_ROUTES, type DbRoute, type ErrorMap } from "./routes";
 
 /**
- * Runs an ORDS handler's PL/SQL straight against the database, so the app does not need ORDS in between.
+ * Runs a call's PL/SQL block against the database.
  *
- * Same behaviour as the handler, except for where the caller comes from: Next has already verified the session token with
- * AUTH_SECRET (like Gcode-Events and gcode.in) and passes the user id, so AUTH_PKG's own key is never involved. The block
- * still checks that the user exists, as gcode_profile_api.resolve_user did. Then one package call runs, the transaction
- * commits, and an error turns into the same status and message the handler produced from SQLCODE. What ORDS itself did
- * (HTTP routing, binding the URL and query to :names, the OWA response) is done here in plain code.
+ * The caller comes from the session token Next has already verified with AUTH_SECRET (like Gcode-Events and gcode.in),
+ * so AUTH_PKG's own key is never involved; the block still checks that the user exists. One package call runs, the
+ * transaction commits, and a database error code turns into an HTTP status and message.
  */
 
 export interface DirectRequest {
   method: string;
-  /** Path under the ORDS base, optionally with a query string, e.g. `/bookings/12/cancel` or `/directory/experts?term=a`. */
+  /** Method-relative path, optionally with a query string, e.g. `/bookings/12/cancel` or `/directory/experts?term=a`. */
   path: string;
   body?: string;
   /** The caller, from a session token already verified in Next. Required by routes that act as a user. */
@@ -66,7 +64,7 @@ export function findRoute(method: string, pathname: string): { c: Compiled; para
   return null;
 }
 
-/** True when a handler for this call exists here; anything else (sign-in and the other AUTH_PKG calls) still goes through ORDS. */
+/** True when there is a PL/SQL block for this call. */
 export function hasDirectRoute(method: string, path: string): boolean {
   return findRoute(method, path.split("?")[0]) !== null;
 }
@@ -94,7 +92,7 @@ END;`;
 
 const errorBody = (message: string) => JSON.stringify({ error: message });
 
-/** The handler's own SQLCODE → status/message block, one per ORDS error style. */
+/** SQLCODE to status and message, one table per error style. */
 export function mapError(map: ErrorMap, code: number | undefined, message: string): { status: number; message: string } {
   const text = message.split("\n")[0].replace(/^ORA-\d+:\s*/, "").trim();
   const c = code === undefined ? undefined : -Math.abs(code);

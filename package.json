@@ -10,8 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --project unit",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build",
-    "mock:ords": "node dev/mock-ords.mjs"
+    "build-storybook": "storybook build"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

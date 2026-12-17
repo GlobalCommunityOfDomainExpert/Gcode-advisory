@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
 import { enforcePublishGate, loadProfile, requireProfile, view } from "@/lib/server/profile";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { sectionsFor } from "@/lib/profile/config";
 import { parseSection } from "@/lib/profile/sections";
 import type { SectionId } from "@/lib/profile/types";
@@ -22,7 +22,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ sect
   const blocked = await limited([[`profile:write:${ctx.session.userId}`, 120, 10 * 60]]);
   if (blocked) return blocked;
 
-  const saved = await ords(`/profiles/me/${section}`, { method: "PUT", body: parsed.patch, token: ctx.session.token });
+  const saved = await backend(`/profiles/me/${section}`, { method: "PUT", body: parsed.patch, token: ctx.session.token });
   if (!saved.ok) return fail("Could not save. Please try again.", 502);
 
   const loaded = await loadProfile(ctx);

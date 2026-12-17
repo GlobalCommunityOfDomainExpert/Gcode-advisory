@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/molecules";
 import { ExpertPublicView } from "@/components/profile-view/expert-public-view";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
 import { clientIp } from "@/lib/server/guard";
 import { hit } from "@/lib/server/rate-limit";
@@ -14,7 +14,7 @@ import { ContinueBanner } from "./_components/continue-banner";
 
 const SLUG = /^[a-zA-Z0-9-]{1,60}$/;
 
-const load = (slug: string) => ords<PublicExpert>(`/directory/public/${encodeURIComponent(slug)}`);
+const load = (slug: string) => backend<PublicExpert>(`/directory/public/${encodeURIComponent(slug)}`);
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;

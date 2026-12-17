@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout";
 import { ButtonLink } from "@/components/atoms";
 import { EmptyState, PageNumbers } from "@/components/molecules";
 import { PAGE_SIZE, pageFrom, pageHrefs } from "@/lib/paging";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
 import { isBrowseOnly } from "@/lib/profile/types";
 import { clientIp } from "@/lib/server/guard";
@@ -72,10 +72,10 @@ export default async function DirectoryPage({
   if (query.bookable) params.set("bookable", "1");
 
   const [res, filters] = guest
-    ? await Promise.all([ords<GuestDirectoryList>(`/directory/guest?${params.toString()}`), ords<DirectoryFilters>("/directory/guest-filters")])
+    ? await Promise.all([backend<GuestDirectoryList>(`/directory/guest?${params.toString()}`), backend<DirectoryFilters>("/directory/guest-filters")])
     : await Promise.all([
-        ords<DirectoryList>(`/directory/experts?${params.toString()}`, { token: session.token }),
-        ords<DirectoryFilters>("/directory/filters", { token: session.token }),
+        backend<DirectoryList>(`/directory/experts?${params.toString()}`, { token: session.token }),
+        backend<DirectoryFilters>("/directory/filters", { token: session.token }),
       ]);
 
   // a page past the end (an old link, or the list just got shorter) goes back to the first page

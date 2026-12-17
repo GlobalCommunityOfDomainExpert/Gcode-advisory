@@ -6,7 +6,7 @@ import { ButtonLink } from "@/components/atoms";
 import { Banner, EmptyState, PageNumbers } from "@/components/molecules";
 import { PAGE_SIZE, pageFrom, pageHrefs, skipFor } from "@/lib/paging";
 import { fmtDay, fmtTime } from "@/lib/booking/time";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
 import { BOOKING_TABS, type BookingList as BookingListData, type BookingReason, type BookingTab } from "@/lib/booking/types";
 import { BookingList } from "./_components/booking-list";
@@ -30,8 +30,8 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
   const tab: BookingTab = BOOKING_TABS.find((t) => t === rawTab) ?? "upcoming";
 
   const [res, reasons] = await Promise.all([
-    ords<BookingListData>(`/bookings/me?tab=${tab}&page_skip=${skipFor(page)}&page_len=${PAGE_SIZE}`, { token: session.token }),
-    ords<BookingReason[]>("/bookings/reasons", { token: session.token }),
+    backend<BookingListData>(`/bookings/me?tab=${tab}&page_skip=${skipFor(page)}&page_len=${PAGE_SIZE}`, { token: session.token }),
+    backend<BookingReason[]>("/bookings/reasons", { token: session.token }),
   ]);
   // a page past the end (an old link, or the last card was just removed) goes back to the first page
   if (res.ok && page > 1 && res.data.items.length === 0) redirect(`/bookings?tab=${tab}`);

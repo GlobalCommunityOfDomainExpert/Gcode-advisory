@@ -1,4 +1,4 @@
-import { ords } from "./ords";
+import { backend } from "./backend";
 import { summarizeParticipants } from "./participants";
 import { videoSdk, type VideoSdk } from "./videosdk";
 
@@ -12,7 +12,7 @@ export async function syncAttendance(bookingId: number | string, room: string, t
   if (!client || !serverKey) return false;
   try {
     const summary = summarizeParticipants(await client.getParticipants(room));
-    const res = await ords<{ ok: boolean }>(`/bookings/${bookingId}/attendance`, { body: summary, headers: { "X-Server-Key": serverKey }, token });
+    const res = await backend<{ ok: boolean }>(`/bookings/${bookingId}/attendance`, { body: summary, headers: { "X-Server-Key": serverKey }, token });
     return res.ok;
   } catch {
     return false;
@@ -23,6 +23,6 @@ export async function syncAttendance(bookingId: number | string, room: string, t
 export async function pendingAttendance(): Promise<{ bookingId: number; room: string }[] | null> {
   const serverKey = process.env.MEETING_SERVER_KEY;
   if (!serverKey) return null;
-  const res = await ords<{ bookingId: number; room: string }[]>("/bookings/pending-attendance", { headers: { "X-Server-Key": serverKey } });
+  const res = await backend<{ bookingId: number; room: string }[]>("/bookings/pending-attendance", { headers: { "X-Server-Key": serverKey } });
   return res.ok ? res.data : null;
 }

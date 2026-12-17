@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited } from "@/lib/server/guard";
 import { isNumericId, relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { BookingView } from "@/lib/booking/types";
 
@@ -14,6 +14,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const blocked = await limited([[`booking:read:${ctx.session.userId}`, 600, 10 * 60]]);
   if (blocked) return blocked;
 
-  const res = await ords<BookingView>(`/bookings/${id}`, { token: ctx.session.token });
+  const res = await backend<BookingView>(`/bookings/${id}`, { token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }
