@@ -4,12 +4,16 @@ import { getSession } from "@/lib/server/session";
 import { safeRedirect } from "@/lib/auth/safe-redirect";
 import { sharedAuthHref } from "@/lib/server/env";
 import { ROLE_BY_NAME } from "@/lib/profile/types";
-import { ToSharedAuth } from "../_components/to-shared-auth";
+import { toSharedAuth } from "@/lib/server/shared-auth";
 import { NoAdvisoryRole } from "../_components/no-advisory-role";
 
 export const metadata: Metadata = { title: "Create account" };
 
-export default async function SignUpPage({ searchParams }: { searchParams: Promise<{ redirect?: string }> }) {
+export default async function SignUpPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ redirect?: string }>;
+}) {
   const redirectTo = safeRedirect((await searchParams).redirect);
   const session = await getSession();
   if (session) {
@@ -19,5 +23,5 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
   }
 
   // Accounts are created on gcode.in's shared sign-up, which sends people back here afterwards.
-  return <ToSharedAuth href={sharedAuthHref("sign-up", redirectTo)} />;
+  return toSharedAuth(sharedAuthHref("sign-up", redirectTo));
 }
