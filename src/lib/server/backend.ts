@@ -40,7 +40,7 @@ export async function backend<T>(path: string, { method, body, numericFields = [
     const user = token ? await verifyToken(token) : null;
     // TypeScript ports first; whatever is not ported yet runs its PL/SQL block
     const { runPorted } = await import("../../server/http/ported");
-    let res = await runPorted(verb, path, user?.userId, payload);
+    let res = await runPorted(verb, path, user?.userId, payload, headers?.["X-Server-Key"]);
     if (!res) {
       const { getDatabase } = await import("../../infrastructure/database");
       res = await runDirect(getDatabase, { method: verb, path, body: payload, userId: user?.userId, serverKey: headers?.["X-Server-Key"] });

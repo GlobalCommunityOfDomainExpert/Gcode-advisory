@@ -253,8 +253,8 @@ END
 $$`);
 await run("CREATE TRIGGER gcode_ledger_append_only BEFORE UPDATE OR DELETE ON gcode_ledger FOR EACH STATEMENT EXECUTE FUNCTION gcode_ledger_append_only()");
 
-// the settings kept in the secrets table that are not secrets: whether paid sessions are offered, and the photo bucket's address
-for (const r of (await ora.execute("SELECT secret_name, secret_value FROM gcode_app_secrets WHERE secret_name IN ('PAYMENTS_ENABLED', 'PROFILE_PHOTO_BASE_URL')")).rows) {
+// the settings kept in the secrets table that are not secrets (server keys come from the environment on Postgres)
+for (const r of (await ora.execute("SELECT secret_name, secret_value FROM gcode_app_secrets WHERE secret_name IN ('PAYMENTS_ENABLED', 'PROFILE_PHOTO_BASE_URL', 'PAYMENT_GATEWAY', 'MEETING_PROVIDER', 'SITE_URL')")).rows) {
   await db.query("INSERT INTO gcode_app_secrets (secret_name, secret_value) VALUES ($1, $2)", r);
 }
 try {

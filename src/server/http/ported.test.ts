@@ -14,6 +14,10 @@ describe("runPorted", () => {
     expect(await runPorted("POST", "/directory/experts", "7")).toBeNull();
   });
 
+  it("ignores a trailing slash", async () => {
+    expect((await runPorted("GET", "/directory/experts/", undefined))?.status).toBe(401);
+  });
+
   it("asks for a sign-in", async () => {
     expect((await runPorted("GET", "/directory/experts", undefined))?.status).toBe(401);
     expect((await runPorted("GET", "/directory/experts", "8"))?.status).toBe(401);

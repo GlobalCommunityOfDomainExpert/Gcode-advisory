@@ -50,3 +50,45 @@ BEGIN
   RETURN v_try;
 END
 $$;
+
+CREATE OR REPLACE VIEW gcode_booking_payments AS
+SELECT id, booking_id, gateway, cf_order_id AS gateway_order_id, payment_session_id, cf_payment_id AS gateway_payment_id,
+       amount AS amount_minor, currency, status, failure_reason, expires_on AS expires_at, paid_on AS paid_at,
+       created_on AS created_at, updated_on AS updated_at
+  FROM gcode_payment_orders_cf
+ WHERE purpose = 'BOOKING'
+  WITH CHECK OPTION;
+
+CREATE OR REPLACE VIEW gcode_booking_payment_events AS
+SELECT id, gateway, cf_event_id AS gateway_event_id, cf_order_id AS gateway_order_id, event_type, payload, signature_ok,
+       processed, result_note, received_on AS received_at
+  FROM gcode_payment_events_cf
+ WHERE purpose = 'BOOKING'
+  WITH CHECK OPTION;
+
+CREATE OR REPLACE VIEW v_gcode_booking_escrow AS
+SELECT t.booking_id, t.expert_id, t.status, t.held_minor, t.refunded_minor, t.released_minor, t.fee_minor,
+       t.held_minor + t.refunded_minor - (t.released_minor + t.fee_minor) AS in_escrow_minor
+  FROM (SELECT b.id AS booking_id, b.expert_id, b.status,
+               coalesce(sum(l.amount_minor) FILTER (WHERE l.type = 'HELD'), 0) AS held_minor,
+               coalesce(sum(l.amount_minor) FILTER (WHERE l.type = 'REFUNDED'), 0) AS refunded_minor,
+               coalesce(sum(l.amount_minor) FILTER (WHERE l.type = 'RELEASED'), 0) AS released_minor,
+               coalesce(sum(l.amount_minor) FILTER (WHERE l.type = 'FEE'), 0) AS fee_minor
+          FROM gcode_bookings b LEFT JOIN gcode_ledger l ON l.booking_id = b.id
+         GROUP BY b.id, b.expert_id, b.status) t;
+
+CREATE OR REPLACE VIEW v_gcode_expert_payable AS
+SELECT user_id, sum(amount_minor) AS payable_minor
+  FROM gcode_ledger
+ WHERE type IN ('RELEASED', 'PAYOUT') AND user_id IS NOT NULL
+ GROUP BY user_id;
+
+CREATE OR REPLACE VIEW v_gcode_refunds_overdue AS
+SELECT id AS refund_id, booking_id, amount_minor, reason, status, attempts, last_error, due_by
+  FROM gcode_refunds
+ WHERE status <> 'CREDITED' AND due_by < now();
+
+CREATE OR REPLACE VIEW v_gcode_reports_overdue AS
+SELECT id AS report_id, booking_id, reporter_id, type, note, created_at
+  FROM gcode_reports
+ WHERE status = 'OPEN' AND created_at < now() - interval '2 days';
