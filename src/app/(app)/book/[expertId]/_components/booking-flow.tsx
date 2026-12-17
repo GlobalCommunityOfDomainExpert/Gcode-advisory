@@ -205,66 +205,68 @@ export function BookingFlow({ expert, initialServiceId, rescue }: { expert: Expe
                 </div>
               </section>
 
-              <div className="grid gap-x-10 gap-y-8 md:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
-                <section>
-                  <SectionLabel className="mb-3">2 · Date</SectionLabel>
-                  <Calendar y={ym.y} m={ym.m} today={today} counts={counts} selected={day} onPick={pickDay} onMonth={(y, m) => setYm({ y, m })} />
-                  {daysRes && !daysRes.ok && <p className="text-small text-danger mt-3">{daysRes.error}</p>}
-                </section>
+              <div className="@container">
+                <div className="grid gap-x-10 gap-y-8 @xl:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
+                  <section>
+                    <SectionLabel className="mb-3">2 · Date</SectionLabel>
+                    <Calendar y={ym.y} m={ym.m} today={today} counts={counts} selected={day} onPick={pickDay} onMonth={(y, m) => setYm({ y, m })} />
+                    {daysRes && !daysRes.ok && <p className="text-small text-danger mt-3">{daysRes.error}</p>}
+                  </section>
 
-                <section>
-                  <SectionLabel className="mb-3">3 · Time</SectionLabel>
-                  <div className="mb-4 flex flex-wrap items-center gap-2">
-                    <span className="text-small text-text-secondary">Next available:</span>
-                    {nextRes === null ? (
-                      <span className="text-small text-text-secondary">looking…</span>
-                    ) : quick.length === 0 ? (
-                      <span className="text-small text-text-secondary">nothing in the next 45 days</span>
-                    ) : (
-                      quick.map((q) => (
-                        <button
-                          key={q.day}
-                          type="button"
-                          onClick={() => pickDay(q.day)}
-                          className={cn("text-small border-border-light bg-surface-light hover:bg-bg-light rounded-full border px-3 py-1 font-medium", focusRing)}
-                        >
-                          {fmtDay(q.day)}
-                        </button>
-                      ))
-                    )}
-                  </div>
-
-                  {!day ? (
-                    <p className="text-small text-text-secondary">Pick a date to see the available times.</p>
-                  ) : slots === null ? (
-                    <div className="text-small text-text-secondary flex items-center gap-2">
-                      <Spinner /> Loading times…
-                    </div>
-                  ) : slots.length === 0 ? (
-                    <p className="text-small text-text-secondary">No times left on {fmtDayLong(day)}. Try another date.</p>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-2 gap-2">
-                        {slots.map((s) => (
+                  <section>
+                    <SectionLabel className="mb-3">3 · Time</SectionLabel>
+                    <div className="mb-4 flex flex-wrap items-center gap-2">
+                      <span className="text-small text-text-secondary">Next available:</span>
+                      {nextRes === null ? (
+                        <span className="text-small text-text-secondary">looking…</span>
+                      ) : quick.length === 0 ? (
+                        <span className="text-small text-text-secondary">nothing in the next 45 days</span>
+                      ) : (
+                        quick.map((q) => (
                           <button
-                            key={s.startAt}
+                            key={q.day}
                             type="button"
-                            aria-pressed={s.startAt === slotAt}
-                            onClick={() => setSlotAt(s.startAt)}
-                            className={cn(
-                              "text-small rounded-sm border px-3 py-2.5 font-semibold transition-colors",
-                              focusRing,
-                              s.startAt === slotAt ? "border-primary bg-primary text-white" : "border-border-hover bg-surface-light text-text-primary hover:border-primary",
-                            )}
+                            onClick={() => pickDay(q.day)}
+                            className={cn("text-small border-border-light bg-surface-light hover:bg-bg-light rounded-full border px-3 py-1 font-medium", focusRing)}
                           >
-                            {fmtTime(s.startAt)}
+                            {fmtDay(q.day)}
                           </button>
-                        ))}
+                        ))
+                      )}
+                    </div>
+
+                    {!day ? (
+                      <p className="text-small text-text-secondary">Pick a date to see the available times.</p>
+                    ) : slots === null ? (
+                      <div className="text-small text-text-secondary flex items-center gap-2">
+                        <Spinner /> Loading times…
                       </div>
-                      <p className="text-small text-text-secondary mt-3">Times are shown in India Standard Time (IST).</p>
-                    </>
-                  )}
-                </section>
+                    ) : slots.length === 0 ? (
+                      <p className="text-small text-text-secondary">No times left on {fmtDayLong(day)}. Try another date.</p>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          {slots.map((s) => (
+                            <button
+                              key={s.startAt}
+                              type="button"
+                              aria-pressed={s.startAt === slotAt}
+                              onClick={() => setSlotAt(s.startAt)}
+                              className={cn(
+                                "text-small rounded-sm border px-3 py-2.5 font-semibold transition-colors",
+                                focusRing,
+                                s.startAt === slotAt ? "border-primary bg-primary text-white" : "border-border-hover bg-surface-light text-text-primary hover:border-primary",
+                              )}
+                            >
+                              {fmtTime(s.startAt)}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="text-small text-text-secondary mt-3">Times are shown in India Standard Time (IST).</p>
+                      </>
+                    )}
+                  </section>
+                </div>
               </div>
 
               <Button className="w-full sm:w-auto" disabled={!slotAt} onClick={() => setStep("review")}>
