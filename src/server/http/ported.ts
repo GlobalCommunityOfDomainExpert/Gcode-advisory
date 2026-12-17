@@ -1,8 +1,11 @@
 import { userExists } from "../auth/user-exists";
+import { isPostgres } from "../db/dialect";
 import { parseDirectoryParams } from "../modules/directory/directory.schemas";
 import { directoryService } from "../modules/directory/directory.service";
 import { parseDay } from "../modules/slots/slots.schemas";
 import { slotsService } from "../modules/slots/slots.service";
+import { bad, isObject, type Body } from "../modules/profile/profile.input";
+import { profileService } from "../modules/profile/profile.service";
 import { ServiceError } from "./service-error";
 
 // Handlers that are now TypeScript. backend() tries these first, so callers keep the same paths and JSON;
@@ -13,6 +16,52 @@ interface Ported {
   /** `guest` routes need no sign-in and never say more than "not found". */
   auth: "user" | "none" | "guest";
   run: (id: string, q: URLSearchParams) => Promise<unknown>;
+}
+
+interface Profile {
+  method: "GET" | "PUT" | "POST" | "DELETE";
+  pattern: RegExp;
+  run: (userId: string, param: string, q: URLSearchParams, body: () => Body) => Promise<unknown>;
+}
+
+// Postgres only: on Oracle these still run GCODE_PROFILE_API (src/server/db). All need a signed-in user.
+const PROFILE: Profile[] = [
+  { method: "GET", pattern: /^\/profiles\/me$/, run: (u) => profileService.me(u) },
+  { method: "PUT", pattern: /^\/profiles\/me\/files\/([a-z]+)$/, run: (u, kind, _, body) => profileService.saveFile(u, kind, body()) },
+  { method: "POST", pattern: /^\/profiles\/me\/publish$/, run: (u) => profileService.publish(u, true) },
+  { method: "DELETE", pattern: /^\/profiles\/me\/publish$/, run: (u) => profileService.publish(u, false) },
+  { method: "PUT", pattern: /^\/profiles\/me\/([a-z]+)$/, run: (u, section, _, body) => profileService.save(u, section, body()) },
+  { method: "GET", pattern: /^\/profiles\/account$/, run: (u) => profileService.account(u) },
+  { method: "DELETE", pattern: /^\/profiles\/account\/deactivate$/, run: (u) => profileService.setActive(u, true) },
+  { method: "POST", pattern: /^\/profiles\/account\/deactivate$/, run: (u) => profileService.setActive(u, false) },
+  { method: "GET", pattern: /^\/profiles\/skills$/, run: (_, __, q) => profileService.skills(q.get("term")) },
+];
+
+function parseBody(payload: string | undefined): Body {
+  let value: unknown;
+  try {
+    value = JSON.parse(payload ?? "");
+  } catch {
+    throw bad("Body must be a JSON object");
+  }
+  if (!isObject(value)) throw bad("Body must be a JSON object");
+  return value;
+}
+
+async function runProfile(method: string, pathname: string, query: string, userId: string | undefined, payload: string | undefined) {
+  for (const route of PROFILE) {
+    const match = route.method === method ? route.pattern.exec(pathname) : null;
+    if (!match) continue;
+    try {
+      if (!(userId && (await userExists(userId)))) return answer(401, { error: "Unauthorized" });
+      return answer(200, await route.run(userId, match[1] ?? "", new URLSearchParams(query), () => parseBody(payload)));
+    } catch (err) {
+      if (err instanceof ServiceError) return answer(err.status, { error: err.message });
+      console.error("[db:ported]", method, route.pattern.source, (err as Error).message?.split("\n")[0]);
+      return answer(500, { error: "Unexpected error" });
+    }
+  }
+  return null;
 }
 
 // only GETs so far; the first match wins, so fixed paths come before ones with a parameter
@@ -40,9 +89,13 @@ const GET: Ported[] = [
 const answer = (status: number, body: unknown) => ({ status, text: JSON.stringify(body) });
 
 /** Null when this call has not been ported. */
-export async function runPorted(method: string, path: string, userId: string | undefined): Promise<{ status: number; text: string } | null> {
-  if (method !== "GET") return null;
+export async function runPorted(method: string, path: string, userId: string | undefined, payload?: string): Promise<{ status: number; text: string } | null> {
   const [pathname, query = ""] = path.split("?");
+  if (isPostgres()) {
+    const done = await runProfile(method, pathname, query, userId, payload);
+    if (done) return done;
+  }
+  if (method !== "GET") return null;
   for (const route of GET) {
     const match = route.pattern.exec(pathname);
     if (!match) continue;

@@ -218,6 +218,11 @@ for (const t of tables) {
   }
 }
 
+// After the comparison: uploaded files are served by the app here (src/app/api/files), not by ORDS
+for (const column of ["profile_photo_url", "banner_image_url"]) {
+  await db.query(`UPDATE gcode_users SET ${column} = regexp_replace(${column}, '^https?://.*/v1/profiles/files/', '/advisory/api/files/')`);
+}
+
 // identity counters carry on after the copied ids
 for (const c of columns.filter((c) => c.IDENTITY_COLUMN === "YES" && tables.includes(c.TABLE_NAME) && c.TABLE_NAME !== "GCODE_USERS")) {
   const table = low(c.TABLE_NAME);
@@ -248,8 +253,8 @@ END
 $$`);
 await run("CREATE TRIGGER gcode_ledger_append_only BEFORE UPDATE OR DELETE ON gcode_ledger FOR EACH STATEMENT EXECUTE FUNCTION gcode_ledger_append_only()");
 
-// the one setting in the secrets table that is not a secret: whether paid sessions are offered
-for (const r of (await ora.execute("SELECT secret_name, secret_value FROM gcode_app_secrets WHERE secret_name = 'PAYMENTS_ENABLED'")).rows) {
+// the settings kept in the secrets table that are not secrets: whether paid sessions are offered, and the photo bucket's address
+for (const r of (await ora.execute("SELECT secret_name, secret_value FROM gcode_app_secrets WHERE secret_name IN ('PAYMENTS_ENABLED', 'PROFILE_PHOTO_BASE_URL')")).rows) {
   await db.query("INSERT INTO gcode_app_secrets (secret_name, secret_value) VALUES ($1, $2)", r);
 }
 try {
