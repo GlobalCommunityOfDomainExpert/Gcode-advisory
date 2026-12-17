@@ -1,5 +1,4 @@
-import { directDb, ordsBaseUrl } from "./env";
-import { hasDirectRoute, runDirect } from "../../server/db/direct";
+import { runDirect } from "../../server/db/direct";
 import { verifyToken } from "../../server/auth/token";
 
 export type OrdsResult<T> = { ok: true; data: T } | { ok: false; status: number; message: string };
@@ -22,7 +21,8 @@ interface OrdsOptions {
 const BIG_ID_FIELDS = /("(?:user_id|sub)"\s*:\s*)(\d{15,})/g;
 
 /**
- * Calls ORDS from the server. ORDS answers 200 with `{ "error": ... }` for some failures, so both are checked.
+ * The app's backend calls, run in this process against the database: the TypeScript ports first, otherwise the PL/SQL
+ * block in src/server/db. Nothing goes over HTTP; the name and the path-style arguments are left from when it did.
  * `message` is for matching and logs; routes decide what the user is allowed to read.
  */
 export async function ords<T>(path: string, { method, body, numericFields = [], token, headers }: OrdsOptions = {}): Promise<OrdsResult<T>> {
@@ -35,40 +35,23 @@ export async function ords<T>(path: string, { method, body, numericFields = [], 
   let text: string;
   const verb = method ?? (body === undefined ? "GET" : "POST");
 
-  if (directDb() && hasDirectRoute(verb, path)) {
-    // same handler PL/SQL, run through node-oracledb instead of ORDS (src/server/db). The token is verified here with
-    // AUTH_SECRET, as Gcode-Events and gcode.in do, and only the user id goes to the database: AUTH_PKG's key is not used.
-    try {
-      const user = token ? await verifyToken(token) : null;
+  // the token is verified here with AUTH_SECRET, as Gcode-Events and gcode.in do; only the user id goes to the database
+  try {
+    const user = token ? await verifyToken(token) : null;
+    // TypeScript ports first; whatever is not ported yet runs its PL/SQL block
+    const { runPorted } = await import("../../server/http/ported");
+    let res = await runPorted(verb, path, user?.userId);
+    if (!res) {
       const { getDatabase } = await import("../../infrastructure/database");
-      const res = await runDirect(getDatabase, { method: verb, path, body: payload, userId: user?.userId, serverKey: headers?.["X-Server-Key"] });
-      status = res?.status ?? 502;
-      text = res?.text ?? "";
-    } catch (err) {
-      // config missing (CONFIG_INVALID), wallet or network (CONNECTION_FAILED): name it in the logs, never in the response
-      console.error("[ords:direct]", verb, path.split("?")[0], (err as { code?: string }).code ?? "", (err as Error).message);
-      return { ok: false, status: 502, message: "backend unreachable" };
+      res = await runDirect(getDatabase, { method: verb, path, body: payload, userId: user?.userId, serverKey: headers?.["X-Server-Key"] });
     }
-  } else {
-    let res: Response;
-    try {
-      res = await fetch(`${ordsBaseUrl()}${path}`, {
-        method: verb,
-        headers: {
-          Accept: "application/json",
-          ...(payload ? { "Content-Type": "application/json" } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...headers,
-        },
-        body: payload,
-        cache: "no-store",
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch {
-      return { ok: false, status: 502, message: "backend unreachable" };
-    }
-    status = res.status;
-    text = await res.text();
+    if (!res) console.error("[backend] no handler for", verb, path.split("?")[0]);
+    status = res?.status ?? 502;
+    text = res?.text ?? "";
+  } catch (err) {
+    // config missing (CONFIG_INVALID), wallet or network (CONNECTION_FAILED): name it in the logs, never in the response
+    console.error("[backend]", verb, path.split("?")[0], (err as { code?: string }).code ?? "", (err as Error).message);
+    return { ok: false, status: 502, message: "backend unreachable" };
   }
 
   let data: unknown = null;

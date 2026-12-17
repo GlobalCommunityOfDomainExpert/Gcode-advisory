@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   output: "standalone",
-  // oracledb (src/infrastructure/database, used with DB_DIRECT) loads optional modules and reads wallet files at runtime;
+  // oracledb (src/infrastructure/database, the database driver) loads optional modules and reads wallet files at runtime;
   // bundling it breaks both, as in Gcode-Events. Keep it a plain runtime require().
   // the OCI SDK (profile photos) is large and server only: also a plain runtime require()
   serverExternalPackages: ["oracledb", "oci-common", "oci-objectstorage"],
