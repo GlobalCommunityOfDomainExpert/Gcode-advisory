@@ -1,6 +1,8 @@
 /**
  * Builds the Advisory schema in Postgres from the Oracle catalogue, copies the rows and compares them.
  * Oracle is only read. The Postgres schema must not exist yet (--reset drops it first).
+ * PG_SCHEMA=public is shared with other apps: it is never dropped, and the run stops if one of our names is taken.
+ * Everything written to Postgres is one transaction: a failed or stopped run leaves nothing behind.
  *
  *   ORA_USER ORA_PASSWORD ORA_CONNECT_STRING  source
  *   PG_URL                                    target
@@ -18,6 +20,9 @@ const reset = process.argv.includes("--reset");
 const ddlPath = process.argv.includes("--ddl") ? process.argv[process.argv.indexOf("--ddl") + 1] : null;
 /** Created, but never copied: keys and secrets are set per environment. */
 const NO_DATA = new Set(["gcode_app_secrets"]);
+
+const shared = SCHEMA === "public";
+if (shared && reset) throw new Error("--reset would drop everything in public");
 
 for (const name of ["ORA_USER", "ORA_PASSWORD", "ORA_CONNECT_STRING", "PG_URL"]) {
   if (!process.env[name]) throw new Error(`Set ${name}`);
@@ -78,10 +83,22 @@ function columnType(c) {
 }
 
 /** Runs one statement; a failure is reported at the end instead of hiding the rest. */
+/** A failed statement is undone on its own, so the run can go on and report every problem. */
+async function step(work) {
+  await db.query("SAVEPOINT step");
+  try {
+    await work();
+    await db.query("RELEASE SAVEPOINT step");
+  } catch (err) {
+    await db.query("ROLLBACK TO SAVEPOINT step");
+    throw err;
+  }
+}
+
 async function run(sql) {
   ddl.push(`${sql};`);
   try {
-    await db.query(sql);
+    await step(() => db.query(sql));
   } catch (err) {
     problems.push(`${err.message}\n    ${sql.replace(/\s+/g, " ").slice(0, 300)}`);
   }
@@ -103,8 +120,15 @@ const indexes = await q(`SELECT i.index_name, i.table_name, i.uniqueness, c.colu
   ORDER BY i.index_name, c.column_position`);
 const sequences = await q("SELECT sequence_name, last_number, increment_by FROM user_sequences WHERE sequence_name NOT LIKE 'ISEQ$$%' ORDER BY 1");
 
-if (reset) await db.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
-await db.query(`CREATE SCHEMA ${SCHEMA}`);
+await db.query("BEGIN");
+if (shared) {
+  const taken = await db.query(`SELECT relname AS name FROM pg_class WHERE relnamespace = 'public'::regnamespace AND (relname ~* '^(v_)?gcode' OR relname = 'dual')
+    UNION SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND (proname ~* '^gcode' OR proname IN ('to_number', 'sys_extract_utc'))`);
+  if (taken.rows.length) throw new Error(`Already in public: ${taken.rows.map((r) => r.name).join(", ")}`);
+} else {
+  if (reset) await db.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`);
+  await db.query(`CREATE SCHEMA ${SCHEMA}`);
+}
 await db.query(`SET search_path TO ${SCHEMA}`);
 
 for (const s of sequences) await run(`CREATE SEQUENCE ${low(s.SEQUENCE_NAME)} INCREMENT BY ${s.INCREMENT_BY} START WITH ${Math.max(1, s.LAST_NUMBER)}`);
@@ -204,6 +228,7 @@ for (const t of tables) {
   }
   const source = (await ora.execute(`SELECT ${meta.map(oracleText).join(", ")} FROM "${t}"`, {}, { outFormat: oracledb.OUT_FORMAT_ARRAY })).rows;
   try {
+    await step(async () => {
     const names = meta.map((c) => low(c.COLUMN_NAME)).join(", ");
     const marks = meta.map((c, i) => (kind(c) === "timestamptz" ? `($${i + 1}::timestamp at time zone 'utc')` : `$${i + 1}`)).join(", ");
     for (const row of source) await db.query(`INSERT INTO ${table} (${names}) VALUES (${marks})`, row);
@@ -213,6 +238,7 @@ for (const t of tables) {
     const different = a.filter((v, i) => v !== b[i]).length;
     if (a.length !== b.length || different) problems.push(`${table}: ${a.length} rows in Oracle, ${b.length} in Postgres, ${different} differ`);
     else report.push(`${table}: ${a.length}`);
+    });
   } catch (err) {
     problems.push(`${table}: ${err.message}`);
   }
@@ -228,7 +254,7 @@ for (const c of columns.filter((c) => c.IDENTITY_COLUMN === "YES" && tables.incl
   const table = low(c.TABLE_NAME);
   const col = low(c.COLUMN_NAME);
   try {
-    await db.query(`SELECT setval(pg_get_serial_sequence($1, $2), COALESCE((SELECT max(${col}) FROM ${table}), 0) + 1, false)`, [`${SCHEMA}.${table}`, col]);
+    await step(() => db.query(`SELECT setval(pg_get_serial_sequence($1, $2), COALESCE((SELECT max(${col}) FROM ${table}), 0) + 1, false)`, [`${SCHEMA}.${table}`, col]));
   } catch (err) {
     problems.push(`identity of ${table}: ${err.message}`);
   }
@@ -258,7 +284,7 @@ for (const r of (await ora.execute("SELECT secret_name, secret_value FROM gcode_
   await db.query("INSERT INTO gcode_app_secrets (secret_name, secret_value) VALUES ($1, $2)", r);
 }
 try {
-  await db.query(readFileSync(new URL("../../docs/sql/postgres/functions.sql", import.meta.url), "utf8"));
+  await step(() => db.query(readFileSync(new URL("../../docs/sql/postgres/functions.sql", import.meta.url), "utf8")));
 } catch (err) {
   problems.push(`functions.sql: ${err.message}`);
 }
@@ -268,9 +294,11 @@ if (ddlPath) {
   writeFileSync(ddlPath, `-- Generated by scripts/postgres/from-oracle.mjs. Tables only: views and PL/SQL logic are ported separately.\n-- Run inside the target schema (SET search_path).\n\n${ddl.join("\n\n")}\n`);
 }
 
+await db.query(problems.length ? "ROLLBACK" : "COMMIT");
+
 console.log(report.join("\n"));
 console.log(`\n${tables.length} tables, ${done.size} indexes, ${mine.filter((c) => c.CONSTRAINT_TYPE === "R" && byName.has(c.R_CONSTRAINT_NAME)).length} foreign keys`);
-console.log(problems.length ? `\n${problems.length} PROBLEMS:\n- ${problems.join("\n- ")}` : "\nNo problems.");
+console.log(problems.length ? `\nNothing was written.\n\n${problems.length} PROBLEMS:\n- ${problems.join("\n- ")}` : "\nNo problems.");
 await ora.close();
 await db.end();
 process.exitCode = problems.length ? 1 : 0;
