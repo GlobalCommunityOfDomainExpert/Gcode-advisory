@@ -408,11 +408,13 @@ export function createOpportunitiesRepository(source: DbSource = standalone) {
       const statuses = inList("st", from);
       const db = await source();
       const n = await db.execute(
+        // Every :toStatus is CAST to one type: Postgres refuses a parameter it would read as varchar in one place
+        // and text in another ("inconsistent types deduced for parameter").
         `UPDATE gcode_opportunities SET
-           status = :toStatus,
-           opened_at = CASE WHEN :toStatus = 'OPEN' THEN COALESCE(opened_at, CURRENT_TIMESTAMP) ELSE opened_at END,
-           closed_at = CASE WHEN :toStatus = 'CLOSED' THEN CURRENT_TIMESTAMP ELSE closed_at END,
-           close_reason = CASE WHEN :toStatus = 'CLOSED' THEN :closeReason ELSE close_reason END,
+           status = CAST(:toStatus AS VARCHAR(10)),
+           opened_at = CASE WHEN CAST(:toStatus AS VARCHAR(10)) = 'OPEN' THEN COALESCE(opened_at, CURRENT_TIMESTAMP) ELSE opened_at END,
+           closed_at = CASE WHEN CAST(:toStatus AS VARCHAR(10)) = 'CLOSED' THEN CURRENT_TIMESTAMP ELSE closed_at END,
+           close_reason = CASE WHEN CAST(:toStatus AS VARCHAR(10)) = 'CLOSED' THEN :closeReason ELSE close_reason END,
            updated_at = CURRENT_TIMESTAMP
          WHERE id = :id AND owner_user_id = :ownerId AND status IN (${statuses.sql})`,
         { id, ownerId, toStatus: to, closeReason, ...statuses.binds },
@@ -462,8 +464,8 @@ export function createOpportunitiesRepository(source: DbSource = standalone) {
              opportunity_id, applicant_user_id, applicant_role_id, status, source, applied_at,
              consent_at, consent_version, consent_share_phone, contact_name, contact_email, contact_phone)
            SELECT o.id, u.user_id, u.role_id, 'APPLIED', :applySource, CURRENT_TIMESTAMP,
-                  CURRENT_TIMESTAMP, :consentVersion, :sharePhone, u.full_name, u.email,
-                  CASE WHEN :sharePhone = 'Y' THEN u.phone ELSE NULL END
+                  CURRENT_TIMESTAMP, :consentVersion, CAST(:sharePhone AS CHAR(1)), u.full_name, u.email,
+                  CASE WHEN CAST(:sharePhone AS CHAR(1)) = 'Y' THEN u.phone ELSE NULL END
              FROM gcode_opportunities o JOIN gcode_users u ON u.user_id = :userId
             WHERE o.id = :opportunityId AND o.status = 'OPEN' AND o.apply_by >= :today
               AND o.owner_user_id <> u.user_id`,
