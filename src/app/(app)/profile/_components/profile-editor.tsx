@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, CalendarClock, CircleCheck, Contact, FolderKanban, Globe, Landmark, LoaderCircle, Lightbulb, MessageSquareText, Target, UserRound, UserRoundPen, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, CalendarClock, CircleCheck, Contact, FolderKanban, Globe, Landmark, LoaderCircle, Lightbulb, MessageSquareText, Rocket, ShieldCheck, Target, TrendingUp, UserRound, UserRoundPen, Users, Handshake, ClipboardList } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Avatar, Badge, Button } from "@/components/atoms";
 import { PageHeader } from "@/components/layout";
 import { Banner, IconTile, ProgressRing, Tabs } from "@/components/molecules";
 import { ProfileSectionNav, VisibilityBar, VisibilityTag } from "@/components/domain";
-import { completion, listedIn, nextStep, TAB_DESC, TAB_VISIBILITY, TABS } from "@/lib/profile/config";
+import { completion, listedIn, nextStep, stepsOf, subcategoryOf, TAB_DESC } from "@/lib/profile/config";
+import { isOrganisation } from "@/lib/profile/subcategories";
 import { sectionBody } from "@/lib/profile/sections";
 import { ROLE_LABEL, type FileKind, type ProfileDoc, type ProfileLists, type SectionId } from "@/lib/profile/types";
 import { TabBody, type TabContext } from "./tab-bodies";
@@ -29,6 +30,12 @@ const TAB_ICON: Record<SectionId, LucideIcon> = {
   team: Users,
   info: Landmark,
   contact: Contact,
+  founder: Rocket,
+  collab: Handshake,
+  programmes: ClipboardList,
+  invinfo: TrendingUp,
+  invfocus: Target,
+  poc: ShieldCheck,
 };
 
 type Method = "GET" | "POST" | "PUT" | "DELETE";
@@ -62,8 +69,10 @@ function scrollToTop() {
 export function ProfileEditor({ initial, initialTab, displayName, accountEmail }: { initial: ProfileDoc; initialTab: SectionId | null; displayName: string; accountEmail?: string }) {
   const router = useRouter();
   const [doc, setDoc] = useState<ProfileDoc>(initial);
-  const sections = TABS[doc.role];
-  const [tab, setTab] = useState(() => Math.max(0, sections.findIndex((t) => t.id === initialTab)));
+  // the subcategory decides the steps, so they follow the working copy
+  const sections = stepsOf(doc);
+  const [picked, setTab] = useState(() => Math.max(0, stepsOf(initial).findIndex((t) => t.id === initialTab)));
+  const tab = Math.min(picked, sections.length - 1);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -106,6 +115,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
     setDaysOff: (daysOff) => edit((d) => ({ ...d, daysOff })),
     uploading,
     uploadError,
+    reload: (next) => setDoc(next),
     upload: async (kind, file) => {
       setUploading(kind);
       setUploadError(null);
@@ -178,10 +188,13 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
   }
 
   const items = live.per.map((p) => ({ id: p.id, label: p.label, icon: TAB_ICON[p.id], filled: p.filled, total: p.total }));
-  const doneSections = live.per.filter((p) => p.filled === p.total).length;
-  const sectionsLeft = live.per.length - doneSections;
-  const heading = doc.role === "institute" ? doc.fields.instName || displayName : doc.role === "startup" ? doc.fields.startupName || displayName : displayName;
-  const visibility = TAB_VISIBILITY[section.id] ?? "public";
+  // only steps with something required count
+  const needed = live.per.filter((p) => p.total > 0);
+  const doneSections = needed.filter((p) => p.filled === p.total).length;
+  const sectionsLeft = needed.length - doneSections;
+  const organisation = isOrganisation(doc.role, subcategoryOf(doc));
+  const heading = (organisation && (doc.fields.bizName || doc.fields.instName || doc.fields.invName)) || displayName;
+  const visibility = section.visibility;
 
   return (
     <>
@@ -190,7 +203,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
       <div className="space-y-6 pb-8">
         <div className="bg-surface-light ring-primary/10 flex flex-col gap-5 rounded-lg p-5 shadow-sm ring-1 sm:flex-row sm:items-center sm:gap-6">
           <div className="flex min-w-0 flex-1 items-center gap-4">
-            <Avatar alt={heading} src={doc.files.photo?.url} size="xl" />
+            <Avatar alt={heading} src={(organisation ? doc.files.logo : doc.files.photo)?.url} size="xl" />
             <div className="min-w-0 space-y-1">
               <h2 className="text-heading text-text-primary truncate font-bold">{heading}</h2>
               <div className="flex flex-wrap items-center gap-2">
@@ -214,7 +227,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
             <div className="min-w-36">
               <p className="text-body text-text-primary font-semibold">Profile completion</p>
               <p className="text-small text-text-secondary">
-                {doneSections} of {live.per.length} sections done
+                {doneSections} of {needed.length} required sections done
               </p>
               {next < 0 ? (
                 <p className="text-small text-success mt-1 flex items-center gap-1.5 font-semibold">

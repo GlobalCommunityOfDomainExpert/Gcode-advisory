@@ -1,5 +1,5 @@
 import "server-only";
-import { completion, sectionsFor } from "../../../lib/profile/config";
+import { completion, stepsOf, subcategoryOf } from "../../../lib/profile/config";
 import { fileKindsFor, normalizeDoc, parseSection } from "../../../lib/profile/sections";
 import { ROLE_BY_NAME, type FileKind, type ProfileRole, type SectionId } from "../../../lib/profile/types";
 import { photoStorageOn, uploadProfilePhoto } from "../../../lib/server/photo-storage";
@@ -69,8 +69,9 @@ export function createProfileService(repo: ProfileRepository = createProfileRepo
     /** Saves one tab. The body is checked against that tab's rules; nothing the browser says about completion is trusted. */
     async saveSection(user: ProfileUser, section: string, body: Record<string, unknown>): Promise<ProfileView> {
       const role = profileRole(user);
-      if (!sectionsFor(role).includes(section as SectionId)) throw new AppError("NOT_FOUND", "Unknown section.");
-      const parsed = parseSection(role, section as SectionId, body);
+      const before = await orRetry(read(user, role), "Could not load your profile.");
+      if (!stepsOf(before.profile).some((s) => s.id === section)) throw new AppError("NOT_FOUND", "Unknown section.");
+      const parsed = parseSection(role, subcategoryOf(before.profile), section as SectionId, body);
       if (!parsed.ok) throw AppError.badRequest(parsed.error);
       await orRetry(repo.saveSection(user.userId, section, parsed.patch as unknown as Record<string, unknown>), "Could not save. Please try again.");
       const saved = await orRetry(read(user, role), "Saved, but could not reload your profile.");

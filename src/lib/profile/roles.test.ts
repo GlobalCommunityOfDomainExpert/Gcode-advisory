@@ -7,9 +7,9 @@ describe("account roles", () => {
     expect(ROLE_BY_NAME.STARTUP).toBe("startup");
   });
 
-  it("lets investors browse until they have a profile", () => {
-    expect(isBrowseOnly("INVESTOR")).toBe(true);
-    expect(ROLE_BY_NAME.INVESTOR).toBeUndefined();
-    expect(isBrowseOnly("EXPERT")).toBe(false);
+  it("gives investors a profile; only admins are browse-only", () => {
+    expect(ROLE_BY_NAME.INVESTOR).toBe("investor");
+    expect(isBrowseOnly("INVESTOR")).toBe(false);
+    expect(isBrowseOnly("ADMIN")).toBe(true);
   });
 });

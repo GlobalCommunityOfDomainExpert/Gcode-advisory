@@ -48,7 +48,7 @@ describe("required fields", () => {
     expect(requiredKeys("startup", "Aspiring Entrepreneur", "basic")).toEqual(["fullName", "subcategory"]);
     expect(requiredKeys("startup", "Aspiring Entrepreneur", "company")).toEqual(["industry", "location"]);
     expect(requiredKeys("investor", "Venture Capital Firm", "basic")).toEqual(["invName", "subcategory"]);
-    expect(requiredKeys("investor", "Individual Angel Investor", "invinfo")).toEqual(["invName", "invCity"]);
+    expect(requiredKeys("investor", "Individual Angel Investor", "invinfo")).toEqual(["invName", "location"]);
     expect(requiredKeys("expert", "Business Consultant", "basic")).toEqual(["fullName", "subcategory"]);
   });
 
