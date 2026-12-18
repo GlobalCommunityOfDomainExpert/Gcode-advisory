@@ -14,7 +14,8 @@ import { VideoSdkRoom } from "./videosdk-room";
 import { DeviceCheck } from "./device-check";
 import { useLocalMedia } from "@/lib/booking/use-local-media";
 import { fmtTime } from "@/lib/booking/time";
-import { joinCall } from "@/lib/booking/client";
+import { ApiError } from "@/lib/api/client";
+import { joinCall, type JoinAnswer } from "@/lib/api/call";
 
 const MESSAGES: Record<string, string> = {
   not_configured: "Video calls aren’t switched on for this environment yet.",
@@ -63,12 +64,13 @@ export function VideoLobby({
 
   /** One try. Returns true when there is nothing more to try (in, or a real problem); false to keep waiting. */
   const attempt = useCallback(async (): Promise<boolean> => {
-    const res = await joinCall(slug);
-    const answer = res.data;
-    // A busy moment on our side is not the end of the wait: someone already waiting keeps waiting and the next try goes through.
-    if (res.status === 429 && waiting.current) return false;
-    if (!res.ok || !answer) {
-      setNotice(res.error ?? MESSAGES.failed);
+    let answer: JoinAnswer;
+    try {
+      answer = await joinCall(slug);
+    } catch (err) {
+      // A busy moment on our side is not the end of the wait: someone already waiting keeps waiting and the next try goes through.
+      if (err instanceof ApiError && err.status === 429 && waiting.current) return false;
+      setNotice(err instanceof ApiError ? err.message : MESSAGES.failed);
       setPhase("idle");
       return true;
     }

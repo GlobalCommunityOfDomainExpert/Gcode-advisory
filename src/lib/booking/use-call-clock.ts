@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { extendSession, getCallClock } from "./client";
+import { getCallClock } from "@/lib/api/call";
+import { extendSession } from "./client";
 
 /** The warning shows once this much time is left. */
 export const WARN_MS = 5 * 60_000;
@@ -47,8 +48,9 @@ export function useCallClock(slug: string, initialEndAt: string, bookingId: numb
   useEffect(() => {
     let alive = true;
     async function poll() {
-      const res = await getCallClock(slug);
-      if (alive && res.ok && res.data) apply(res.data);
+      // a missed poll is simply tried again on the next one
+      const clock = await getCallClock(slug).catch(() => null);
+      if (alive && clock) apply(clock);
     }
     void poll();
     const t = setInterval(poll, POLL_MS);

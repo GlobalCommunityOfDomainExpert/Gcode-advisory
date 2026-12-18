@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ButtonLink } from "@/components/atoms";
 import { buttonClasses } from "@/components/atoms/button";
-import { postAuth } from "@/lib/auth/client";
+import { signOut as endSession } from "@/lib/auth/client";
 import { isBrowseOnly } from "@/lib/profile/types";
 
 /**
@@ -17,7 +17,7 @@ export function NoAdvisoryRole({ email, roleName }: { email?: string; roleName: 
 
   async function signOut() {
     setBusy(true);
-    await postAuth("sign-out", {});
+    await endSession();
     router.replace("/sign-in");
     router.refresh();
   }
