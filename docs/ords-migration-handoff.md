@@ -1,5 +1,7 @@
 # ORDS -> node-oracledb migration: handoff (Phase 1 in progress)
 
+> **2026-12-17: ORDS removed.** `ords()` no longer makes HTTP calls and `DB_DIRECT` / `ORDS_BASE_URL` are gone; the database is the only backend. Domains are being rewritten into `src/server/modules/` (notifications, directory, slots done). Table grants: `docs/sql/app-user/`. The notes below are history.
+
 Branch `feature/oracle-direct` (from `dev`). Not committed. Decisions: shared auth tables stay; email stays on APEX_MAIL; E2E against the local Docker DB; Vercel.
 
 ## Finding
@@ -29,3 +31,38 @@ OAuth/Google login and phone OTP (`oauth-login`, `phone-otp`, `verify-phone-otp`
 - Old `local-stack/test-s8|s10-e2e` search for "Local Expert", which no longer exists in the local data; they also predate the `/advisory` base path.
 - Pre-existing lint errors: `rescue-dialog.tsx`, `call/[slug]/page.tsx:79` (impure `Date.now()`).
 - Phase 2 (PL/SQL -> TypeScript): not started; order proposed in chat (directory first, payments last).
+
+## 2026-12-17: Postgres port started (branch feature/profile-postgres)
+
+- Ported: schema and data copy (`scripts/postgres/from-oracle.mjs`), directory, slots, notifications, profile/account/files. Profile is Postgres only; Oracle still runs GCODE_PROFILE_API.
+- Not ported: booking, payments, rescue, reschedule, extend, meetings, ratings, policy, payouts, notification sending, the 2 jobs. These pages fail on Postgres.
+- `memberSince` differs from Oracle by the client time zone offset; Postgres reads the stored value as UTC.
+- Schema was built from the local Oracle only. Check it against UAT/production before use.
+
+## 2026-12-17: Postgres port finished for the app's domains (commit b9a5c9d, not pushed)
+
+Ported to TypeScript (Postgres only; Oracle keeps PL/SQL): booking, payments, rescue,
+reschedule, extend, meetings, ratings/feedback, policy, payouts, notification records,
+the two scheduled jobs and the remaining views.
+
+Checks:
+- Parity with PL/SQL: 233 answers compared, 2 differ, both expected (photo URL form;
+  no "ORA-20102:" prefix in a stored event note). Rows of all 13 tables matched.
+  Ran before the trailing-slash path fix.
+- Six simultaneous bookings of one slot: one 201, five 409.
+- tsc, eslint, vitest (340 passed), next build: pass.
+- Browser: free booking, accept, call page, payouts, dashboard, bell.
+- Cron routes over HTTP: 404 without the secret, 200 with it.
+
+Not verified: paid flow in the browser (payments off locally), real Cashfree/Zoho/VideoSDK,
+payout report success path, marking a payout paid, rescue picker layout.
+
+Needed before go-live:
+- Postgres host; check schema against UAT/prod (built from local Oracle only).
+- Scheduler: /api/cron/bookings every 5 minutes, /api/cron/payouts Monday 10:00 IST,
+  with Authorization: Bearer CRON_SECRET.
+- Env: PAYMENT_SERVER_KEY, MEETING_SERVER_KEY, CRON_SECRET.
+- A mail sender. Notification emails stay PENDING; the payout-sent email is not sent.
+- Admin routes for resolving a report and marking a payout paid (functions exist, no route).
+- Not ported: OTP email/WhatsApp packages (registration, not this app).
+- Oracle side still needs UAT/prod grant scripts and the role patch.
