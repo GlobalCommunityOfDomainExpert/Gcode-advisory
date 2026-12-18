@@ -11,9 +11,10 @@ import { Banner, IconTile, ProgressRing, Tabs } from "@/components/molecules";
 import { ProfileSectionNav, VisibilityBar, VisibilityTag } from "@/components/domain";
 import { completion, listedIn, nextStep, TAB_DESC, TAB_VISIBILITY, TABS } from "@/lib/profile/config";
 import { sectionBody } from "@/lib/profile/sections";
-import { ROLE_LABEL, type Completion, type FileKind, type ProfileDoc, type ProfileLists, type SectionId } from "@/lib/profile/types";
+import { ROLE_LABEL, type FileKind, type ProfileDoc, type ProfileLists, type SectionId } from "@/lib/profile/types";
 import { TabBody, type TabContext } from "./tab-bodies";
-import { withBase } from "@/lib/base-path";
+import { ApiError, v1Request } from "@/lib/api/client";
+import type { ProfileView } from "@/server/modules/profile/profile.schemas";
 
 const TAB_ICON: Record<SectionId, LucideIcon> = {
   basic: UserRound,
@@ -30,24 +31,25 @@ const TAB_ICON: Record<SectionId, LucideIcon> = {
   contact: Contact,
 };
 
-interface ApiView {
-  profile: ProfileDoc;
-  completion: Completion;
-}
+type Method = "GET" | "POST" | "PUT" | "DELETE";
 
-async function call(method: string, path: string, body?: unknown, form?: FormData): Promise<{ ok: true; data: ApiView } | { ok: false; status: number; error: string }> {
+/** One /api/v1/profile call; every one answers with the saved profile and its completion. Never throws. */
+async function call(
+  method: Method,
+  path: string,
+  options: { body?: unknown; file?: File } = {},
+): Promise<{ ok: true; data: ProfileView } | { ok: false; status: number; error: string }> {
   try {
-    const res = await fetch(withBase(path), {
+    const data = await v1Request<ProfileView>(path, {
       method,
-      credentials: "same-origin",
-      headers: form ? undefined : { "Content-Type": "application/json" },
-      body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
+      body: options.body,
+      ...(options.file ? { query: { name: options.file.name }, raw: { body: options.file } } : {}),
     });
-    const json = await res.json().catch(() => null);
-    if (!res.ok) return { ok: false, status: res.status, error: json?.error ?? (res.status === 429 ? "Too many attempts. Please wait a moment." : "Something went wrong. Please try again.") };
-    return { ok: true, data: json as ApiView };
-  } catch {
-    return { ok: false, status: 0, error: "Network problem. Check your connection and try again." };
+    return { ok: true, data };
+  } catch (e) {
+    if (!(e instanceof ApiError)) return { ok: false, status: 0, error: "Network problem. Check your connection and try again." };
+    const error = e.code === "RATE_LIMITED" ? "Too many attempts. Please wait a moment." : e.code && e.code !== "INTERNAL" ? e.message : "Something went wrong. Please try again.";
+    return { ok: false, status: e.status, error };
   }
 }
 
@@ -107,9 +109,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
     upload: async (kind, file) => {
       setUploading(kind);
       setUploadError(null);
-      const form = new FormData();
-      form.append("file", file);
-      const res = await call("POST", `/api/profile/files/${kind}`, undefined, form);
+      const res = await call("POST", `/profile/files/${kind}`, { file });
       setUploading(null);
       if (!res.ok) return setUploadError({ kind, message: res.error });
       // Only files and the publish state come back into the working copy; unsaved text edits stay as typed.
@@ -129,7 +129,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
     if (!dirty) return true;
     setSaving(true);
     setError(null);
-    const res = await call("PUT", `/api/profile/${section.id}`, sectionBody(doc, section.id));
+    const res = await call("PUT", `/profile/${section.id}`, { body: sectionBody(doc, section.id) });
     setSaving(false);
     if (!res.ok) {
       setError(res.error);
@@ -166,7 +166,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
     if (!(await saveCurrent())) return;
     setPublishing(true);
     setError(null);
-    const res = await call(publish ? "POST" : "DELETE", "/api/profile/publish", {});
+    const res = await call(publish ? "POST" : "DELETE", "/profile/publish");
     setPublishing(false);
     if (!res.ok) {
       setError(res.error);

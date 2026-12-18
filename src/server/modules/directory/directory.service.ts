@@ -1,4 +1,4 @@
-import { ServiceError } from "../../http/service-error";
+import { AppError } from "../../http/errors";
 import { createSlotsRepository, type SlotsRepository } from "../slots/slots.repository";
 import { firstSlot, isBookable, isoSeconds } from "../slots/slots.rules";
 import type { ExpertSchedule } from "../slots/slots.schemas";
@@ -16,7 +16,7 @@ import type {
 } from "./directory.schemas";
 import { guestRef, secretsOf, toGuestCard, toGuestProfile } from "./guest.mapper";
 
-const notFound = () => new ServiceError(404, "Expert not found");
+const notFound = () => AppError.notFound("Expert");
 
 export function createDirectoryService(
   repo: DirectoryRepository = createDirectoryRepository(),

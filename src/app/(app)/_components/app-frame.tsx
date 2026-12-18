@@ -4,9 +4,11 @@ import { ReactNode, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Briefcase,
   CalendarCheck,
   CalendarClock,
   CalendarX,
+  ClipboardList,
   Clock,
   LayoutDashboard,
   Inbox,
@@ -22,13 +24,13 @@ import { AuthedShell, type NavLink } from "@/components/layout";
 import type { ProfileMenuUser } from "@/components/layout";
 import type { SidebarLink } from "@/components/layout";
 import { Banner } from "@/components/molecules";
-import { postAuth } from "@/lib/auth/client";
+import { signOut as endSession } from "@/lib/auth/client";
 import { timeAgo } from "@/lib/booking/time";
 import { useNotifications } from "@/lib/notifications/use-notifications";
 import type { NotifItem } from "@/components/layout";
 
-/** Experts also get Payouts (their earnings), as in the wireframe. */
-const sidebarFor = (isExpert: boolean): SidebarLink[] => [
+/** Experts also get Payouts (their earnings), as in the wireframe. Posting roles also get My Posts (opportunities). */
+const sidebarFor = (isExpert: boolean, canPost: boolean): SidebarLink[] => [
   {
     label: "Dashboard",
     href: "/dashboard",
@@ -37,6 +39,8 @@ const sidebarFor = (isExpert: boolean): SidebarLink[] => [
   },
   { label: "Directory", href: "/directory", icon: Users },
   { label: "My bookings", href: "/bookings", icon: CalendarClock },
+  { label: "Opportunities", href: "/opportunities", icon: Briefcase },
+  ...(canPost ? [{ label: "My Posts", href: "/opportunities/mine", icon: ClipboardList }] : []),
   ...(isExpert ? [{ label: "Payouts", href: "/payouts", icon: Wallet }] : []),
   {
     label: "Profile",
@@ -71,6 +75,8 @@ export interface AppFrameProps {
   /** Profile completion, 0 to 100. Undefined when it couldn't be loaded. */
   completion?: number;
   isExpert?: boolean;
+  /** Expert, Business or Institution: may post opportunities. */
+  canPost?: boolean;
   children: ReactNode;
 }
 
@@ -79,6 +85,7 @@ export function AppFrame({
   email,
   completion,
   isExpert = false,
+  canPost = false,
   children,
 }: AppFrameProps) {
   const router = useRouter();
@@ -101,7 +108,7 @@ export function AppFrame({
   async function logout() {
     if (leaving) return;
     setLeaving(true);
-    await postAuth("sign-out", {});
+    await endSession();
     router.replace("/sign-in");
     router.refresh();
   }
@@ -134,7 +141,7 @@ export function AppFrame({
       user={user}
       email={email}
       links={NAV_LINKS}
-      sidebarLinks={sidebarFor(isExpert)}
+      sidebarLinks={sidebarFor(isExpert, canPost)}
       profileCompletion={completion}
       notifications={notifications}
       onMarkAllNotificationsRead={markAllRead}

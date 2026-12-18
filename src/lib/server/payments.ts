@@ -28,7 +28,7 @@ export function serverApi(): ServerApi {
   };
 }
 
-interface Intent extends Partial<PaymentOrder> {
+export interface Intent extends Partial<PaymentOrder> {
   needsOrder?: boolean;
   orderId: string;
   bookingId: number;
@@ -43,10 +43,16 @@ export const bookingOfOrder = (orderId: string): string | null => ORDER_ID.exec(
 
 export type StartResult = { ok: true; data: PaymentOrder & { checkoutMode?: "sandbox" | "production" } } | Extract<BackendResult<never>, { ok: false }>;
 
-/** POST /api/booking/:id/pay. With the STUB gateway the database does everything; with Cashfree this creates the order. */
-export async function startPayment(token: string, bookingId: string, cf: Cashfree | null = cashfree(), api: ServerApi = serverApi(), origin?: string, call = backend): Promise<StartResult> {
+/** The booker's own call that opens (or returns) the order: the database's `/bookings/:id/pay`, run as the signed-in person. */
+export type OpenOrder = () => Promise<BackendResult<Intent | PaymentOrder>>;
+
+/**
+ * POST /api/v1/booking/:id/pay. With the STUB gateway the database does everything; with Cashfree this creates the order.
+ * `open` is the database call made as the booker (paymentsService passes it, for either database).
+ */
+export async function startPayment(open: OpenOrder, bookingId: string, cf: Cashfree | null = cashfree(), api: ServerApi = serverApi(), origin?: string): Promise<StartResult> {
   origin ??= await siteUrl();
-  const first = await call<Intent | PaymentOrder>(`/bookings/${bookingId}/pay`, { method: "POST", body: {}, token });
+  const first = await open();
   if (!first.ok) return first;
   const data = first.data as Intent;
   if (!data.needsOrder) {
@@ -328,15 +334,19 @@ export const maskUpi = (upi: string): string => {
   return `${name.slice(0, 2)}***@${handle}`;
 };
 
+/** Tells the database the masked account, as the signed-in expert, with the payment server key: PUT `/payouts/account`. */
+export type SaveAccount = (masked: Record<string, unknown>, serverKey: string) => Promise<BackendResult<PayoutAccount>>;
+
 /**
- * PUT /api/payout/account. The full account number / UPI id is checked here, sent to Cashfree to make a beneficiary, and then
+ * PUT /api/v1/payout/account. The full account number / UPI id is checked here, sent to Cashfree to make a beneficiary, and then
  * dropped: the database is told only the beneficiary id and a masked label. Nothing is saved unless Cashfree accepted it.
+ * `save` is the database call made as the expert (payoutService passes it, for either database).
  */
 export async function savePayoutAccount(
-  who: { token: string; email?: string },
+  who: { email?: string },
   input: PayoutAccountInput,
+  save: SaveAccount,
   cf: Cashfree | null = cashfree(),
-  call = backend,
   key = process.env.PAYMENT_SERVER_KEY,
 ): Promise<BackendResult<PayoutAccount>> {
   const holderName = input.holderName.trim();
@@ -371,7 +381,7 @@ export async function savePayoutAccount(
       ? { method: "UPI", holderName, beneficiaryId, upiMasked: maskUpi(upiId as string) }
       : { method: "BANK", holderName, beneficiaryId, accountLast4: (accountNo as string).slice(-4), ifsc };
   if (!key) return fail(503, "Payout accounts cannot be saved yet. Please try again later.");
-  return call<PayoutAccount>("/payouts/account", { method: "PUT", body: masked, token: who.token, headers: { "X-Server-Key": key } });
+  return save(masked, key);
 }
 
 /** Everything the scheduler runs, one after the other. Safe to call as often as every few minutes. */

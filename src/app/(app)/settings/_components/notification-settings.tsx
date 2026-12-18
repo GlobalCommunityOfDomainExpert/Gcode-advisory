@@ -6,7 +6,7 @@ import { Select, Switch } from "@/components/atoms";
 import { Banner } from "@/components/molecules";
 import { SettingGroup } from "@/components/domain";
 import type { NotificationPrefs } from "@/lib/notifications/types";
-import { withBase } from "@/lib/base-path";
+import { ApiError, v1Request } from "@/lib/api/client";
 
 /** Every half hour, "HH:MM" for the server and "10:30 pm" for people. */
 const TIMES = Array.from({ length: 48 }, (_, i) => {
@@ -34,16 +34,9 @@ export function NotificationSettings({ initial, email }: { initial: Notification
     setState("saving");
     setError(null);
     try {
-      const res = await fetch(withBase("/api/notifications/prefs"), {
-        method: "PUT",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
-      const json = await res.json().catch(() => null);
+      const saved = await v1Request<NotificationPrefs>("/notifications/prefs", { method: "PUT", body: patch });
       if (mine !== latest.current) return; // a newer change is already on its way; let it have the last word
-      if (!res.ok) throw new Error(json?.error ?? "Something went wrong. Please try again.");
-      setPrefs(json as NotificationPrefs);
+      setPrefs(saved);
       setState("saved");
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setState("idle"), 2000);
@@ -51,7 +44,11 @@ export function NotificationSettings({ initial, email }: { initial: Notification
       if (mine !== latest.current) return;
       setPrefs(before);
       setState("idle");
-      setError(e instanceof Error && e.message ? e.message : "Network problem. Check your connection and try again.");
+      setError(
+        e instanceof ApiError
+          ? e.message || "Something went wrong. Please try again."
+          : "Network problem. Check your connection and try again.",
+      );
     }
   }
 

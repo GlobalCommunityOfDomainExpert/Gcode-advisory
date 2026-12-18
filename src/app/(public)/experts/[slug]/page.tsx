@@ -3,18 +3,18 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { EmptyState } from "@/components/molecules";
 import { ExpertPublicView } from "@/components/profile-view/expert-public-view";
-import { backend } from "@/lib/server/backend";
+import { attempt } from "@/lib/server/attempt";
+import { directoryService } from "@/server/modules/directory/directory.service";
 import { getSession } from "@/lib/server/session";
 import { clientIp } from "@/lib/server/guard";
 import { hit } from "@/lib/server/rate-limit";
-import type { PublicExpert } from "@/lib/booking/types";
 import { isBrowseOnly } from "@/lib/profile/types";
 import { findRescueOffer } from "@/lib/server/rescue";
 import { ContinueBanner } from "./_components/continue-banner";
 
 const SLUG = /^[a-zA-Z0-9-]{1,60}$/;
 
-const load = (slug: string) => backend<PublicExpert>(`/directory/public/${encodeURIComponent(slug)}`);
+const load = (slug: string) => attempt(() => directoryService.publicProfile(slug), "directory");
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -52,7 +52,7 @@ export default async function PublicExpertPage({ params, searchParams }: { param
   let rescue: { serviceId: number; href: string } | undefined;
   const viewOnly = !!session && isBrowseOnly(session.roleName);
   if (session && !viewOnly && session.userId !== res.data.userId) {
-    const found = await findRescueOffer(session.token, res.data.userId);
+    const found = await findRescueOffer(session.userId, res.data.userId);
     if (found) {
       // the service on this page that is the paid session: its button carries on with that, instead of starting a new booking
       rescue = { serviceId: found.offer.serviceId, href: `/experts/${slug}?keep=1` };

@@ -1,20 +1,18 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ButtonLink } from "@/components/atoms";
-import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
-import { previewCall, resolveCall, videoSdkOpensAt } from "@/lib/server/meeting";
 import { videoSdk } from "@/lib/server/videosdk";
 import { syncAttendance } from "@/lib/server/attendance";
-import type { JoinInfo } from "@/lib/booking/types";
+import { AppError } from "@/server/http/errors";
+import { CALL_SLUG, type JoinInfo } from "@/server/modules/meeting/meeting.schemas";
+import { meetingService, previewCall, videoSdkOpensAt } from "@/server/modules/meeting/meeting.service";
 import { fmtDayLong, fmtTime } from "@/lib/booking/time";
 import { Lobby } from "./_components/lobby";
 import { OpensIn } from "./_components/opens-in";
 import { RoomFrame } from "./_components/room-frame";
 
 export const metadata: Metadata = { title: "Join call" };
-
-const SLUG = /^[a-z0-9-]{8,20}$/;
 
 /** A message in the dark room: not open yet, ended, not confirmed, or could not load. */
 function Notice({ title, who, children }: { title: string; who: string; children: React.ReactNode }) {
@@ -43,12 +41,15 @@ export default async function CallPage({ params }: { params: Promise<{ slug: str
 
   const { slug: raw } = await params;
   const slug = raw.toLowerCase();
-  if (!SLUG.test(slug)) notFound();
+  if (!CALL_SLUG.test(slug)) notFound();
 
-  const res = await backend<JoinInfo>(`/bookings/call/${slug}`, { token: session.token });
-  if (!res.ok) {
-    if (res.status === 404) notFound();
-    if (res.status === 409) {
+  let info: JoinInfo;
+  try {
+    info = await meetingService.info(slug, session.userId);
+  } catch (err) {
+    const status = err instanceof AppError ? err.status : 500;
+    if (status === 404) notFound();
+    if (status === 409) {
       return (
         <Notice title="Session" who="">
           <h1 className="text-heading font-extrabold">This session isn’t confirmed</h1>
@@ -65,7 +66,6 @@ export default async function CallPage({ params }: { params: Promise<{ slug: str
     );
   }
 
-  const info = res.data;
   const when = `${fmtDayLong(info.startAt)} · ${fmtTime(info.startAt)} to ${fmtTime(info.endAt)}`;
 
   if (info.state === "EARLY") {
@@ -94,7 +94,7 @@ export default async function CallPage({ params }: { params: Promise<{ slug: str
 
   if (info.state === "ENDED") {
     // The room has closed but the session is not settled: pull the video vendor's attendance report now rather than wait for the job.
-    if (info.provider === "ZOHO" && info.room && !info.settled) await syncAttendance(info.bookingId, info.room, session.token);
+    if (info.provider === "ZOHO" && info.room && !info.settled) await syncAttendance(info.bookingId, info.room);
     return (
       <Notice title={info.serviceTitle} who={info.otherName}>
         <p className="text-small font-bold tracking-widest text-white/60 uppercase">Session ended</p>
@@ -106,6 +106,6 @@ export default async function CallPage({ params }: { params: Promise<{ slug: str
   }
 
   // a video-service room is made (or looked up) when "Join now" is pressed; the stand-in room is already there
-  const call = previewCall(info) ?? (await resolveCall(session.token, info));
+  const call = previewCall(info) ?? (await meetingService.resolveCall(session.userId, info));
   return <Lobby title={info.serviceTitle} who={info.otherName} when={when} endAt={info.endAt} slug={info.slug} bookingId={info.bookingId} name={session.fullName || "You"} backHref="/bookings" call={call} role={info.role} />;
 }

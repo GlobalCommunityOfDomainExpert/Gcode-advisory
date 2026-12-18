@@ -10,10 +10,12 @@ import { getSession } from "@/lib/server/session";
 import { siteUrl } from "@/lib/server/env";
 import { loadProfile } from "@/lib/server/profile";
 import { backend } from "@/lib/server/backend";
+import { attempt } from "@/lib/server/attempt";
+import { directoryService } from "@/server/modules/directory/directory.service";
 import { DAY_LABEL } from "@/lib/profile/services";
 import { fmtDay, fmtTime } from "@/lib/booking/time";
 import { DAY_KEYS, ROLE_BY_NAME, ROLE_LABEL, type ProfileDoc, type Service } from "@/lib/profile/types";
-import type { PublicExpert, ReviewSummary } from "@/lib/booking/types";
+import type { ReviewSummary } from "@/lib/booking/types";
 
 export const metadata: Metadata = { title: "My profile" };
 
@@ -86,7 +88,8 @@ export default async function ProfileViewPage() {
   // The next free time, only for a published expert (the public page already knows it).
   let availability: string | null = null;
   if (role === "expert" && doc.published && doc.publicSlug) {
-    const pub = await backend<PublicExpert>(`/directory/public/${encodeURIComponent(doc.publicSlug)}`);
+    const slug = doc.publicSlug;
+    const pub = await attempt(() => directoryService.publicProfile(slug), "profile");
     const next = pub.ok ? pub.data.services.map((s) => s.nextSlotAt).filter((x): x is string => !!x).sort()[0] : null;
     if (next) availability = `Next available · ${fmtDay(next)} · ${fmtTime(next)}`;
   }

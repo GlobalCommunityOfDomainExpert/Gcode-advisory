@@ -6,13 +6,15 @@ import { PageHeader } from "@/components/layout";
 import { ButtonLink } from "@/components/atoms";
 import { EmptyState, PageNumbers } from "@/components/molecules";
 import { PAGE_SIZE, pageFrom, pageHrefs } from "@/lib/paging";
-import { backend } from "@/lib/server/backend";
+import { attempt } from "@/lib/server/attempt";
 import { getSession } from "@/lib/server/session";
 import { isBrowseOnly } from "@/lib/profile/types";
 import { clientIp } from "@/lib/server/guard";
 import { hit } from "@/lib/server/rate-limit";
 import { GUEST_PAGE_SIZE, guestAsCard } from "@/lib/booking/guest";
 import type { DirectoryFilters, DirectoryList, DirectorySort, GuestDirectoryList } from "@/lib/booking/types";
+import { parseDirectoryParams } from "@/server/modules/directory/directory.schemas";
+import { directoryService } from "@/server/modules/directory/directory.service";
 import { directoryHref, type DirectoryQuery } from "@/lib/booking/directory-query";
 import { DirectoryControls } from "./_components/directory-controls";
 import { ExpertCardView } from "./_components/expert-card";
@@ -71,12 +73,10 @@ export default async function DirectoryPage({
   if (query.priceMax) params.set("price_max", query.priceMax);
   if (query.bookable) params.set("bookable", "1");
 
-  const [res, filters] = guest
-    ? await Promise.all([backend<GuestDirectoryList>(`/directory/guest?${params.toString()}`), backend<DirectoryFilters>("/directory/guest-filters")])
-    : await Promise.all([
-        backend<DirectoryList>(`/directory/experts?${params.toString()}`, { token: session.token }),
-        backend<DirectoryFilters>("/directory/filters", { token: session.token }),
-      ]);
+  const [res, filters] = await Promise.all([
+    attempt<DirectoryList | GuestDirectoryList>(() => (guest ? directoryService.guestSearch(parseDirectoryParams(params, true)) : directoryService.search(parseDirectoryParams(params))), "directory"),
+    attempt(() => directoryService.filters(), "directory"),
+  ]);
 
   // a page past the end (an old link, or the list just got shorter) goes back to the first page
   if (res.ok && page > 1 && res.data.items.length === 0) redirect(directoryHref(query));

@@ -18,6 +18,7 @@ export default defineConfig({
       {
         resolve: {
           alias: {
+            '@': path.join(dirname, 'src'),
             // server-only throws outside a React Server bundle; under test we're the server, so use its no-op build.
             'server-only': path.join(dirname, 'node_modules/server-only/empty.js'),
           },

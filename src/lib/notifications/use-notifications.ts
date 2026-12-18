@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { NotificationItem, NotificationList } from "./types";
-import { withBase } from "@/lib/base-path";
+import { v1Request } from "@/lib/api/client";
 
 const POLL_MS = 60_000;
 
-async function post(path: string, body: unknown) {
+async function markReadOnServer(body: { id?: number }) {
   try {
-    await fetch(withBase(path), { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    await v1Request<{ ok: true }>("/notifications/read", { method: "POST", body });
   } catch {
     /* the next poll puts things right */
   }
@@ -23,12 +23,10 @@ export function useNotifications() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(withBase("/api/notifications"), { credentials: "same-origin", cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as NotificationList;
-      setItems(Array.isArray(data.items) ? data.items : []);
+      const data = await v1Request<NotificationList>("/notifications", { cache: "no-store" });
+      setItems(Array.isArray(data?.items) ? data.items : []);
     } catch {
-      /* offline: keep what we have */
+      /* offline or refused: keep what we have */
     }
   }, []);
 
@@ -48,12 +46,12 @@ export function useNotifications() {
 
   const markRead = useCallback((id: number) => {
     setItems((list) => list.map((n) => (n.id === id ? { ...n, unread: false } : n)));
-    void post("/api/notifications/read", { id });
+    void markReadOnServer({ id });
   }, []);
 
   const markAllRead = useCallback(() => {
     setItems((list) => list.map((n) => ({ ...n, unread: false })));
-    void post("/api/notifications/read", {});
+    void markReadOnServer({});
   }, []);
 
   return { items, markRead, markAllRead };

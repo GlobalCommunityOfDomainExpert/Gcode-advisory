@@ -3,14 +3,14 @@
 import { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell, Navbar } from "@/components/layout";
-import { postAuth } from "@/lib/auth/client";
+import { signOut as endSession } from "@/lib/auth/client";
 
 /** The frame for a browse-only (admin) account on public pages: no sidebar or bell, just Experts, Events and Sign out. */
 export function BrowseFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   async function signOut() {
-    await postAuth("sign-out", {});
+    await endSession();
     router.replace("/sign-in");
     router.refresh();
   }

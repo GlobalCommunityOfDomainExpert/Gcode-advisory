@@ -4,11 +4,11 @@ import { CalendarX, UserX } from "lucide-react";
 import { BackLink, PageHeader } from "@/components/layout";
 import { ButtonLink } from "@/components/atoms";
 import { EmptyState } from "@/components/molecules";
-import { backend } from "@/lib/server/backend";
+import { attempt } from "@/lib/server/attempt";
+import { directoryService } from "@/server/modules/directory/directory.service";
 import { getSession } from "@/lib/server/session";
 import { isUserId } from "@/lib/user-id";
 import { findRescueOffer } from "@/lib/server/rescue";
-import type { ExpertPage } from "@/lib/booking/types";
 import { BookingFlow } from "./_components/booking-flow";
 
 export const metadata: Metadata = { title: "Book a session" };
@@ -21,7 +21,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   const { expertId } = await params;
   if (!isUserId(expertId)) notFound();
 
-  const res = await backend<ExpertPage>(`/directory/experts/${expertId}`, { token: session.token });
+  const res = await attempt(() => directoryService.expert(expertId), "directory");
   if (!res.ok) {
     if (res.status === 404) notFound();
     return <EmptyState icon={UserX} title="We couldn’t load this expert" description="Please refresh the page in a moment." />;
@@ -57,7 +57,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
 
   // A paid session that was not kept can be carried on with this expert. That service must not start a new booking (it would ask
   // for payment again): it goes to the expert's page, which continues the paid session. The other services book as usual.
-  const found = await findRescueOffer(session.token, expert.userId);
+  const found = await findRescueOffer(session.userId, expert.userId);
   const rescue = found ? { serviceId: found.offer.serviceId, href: `/experts/${expert.slug}?keep=1` } : undefined;
   if (rescue && (wanted?.id === rescue.serviceId || expert.services.every((s) => s.id === rescue.serviceId))) redirect(rescue.href);
   const initial = wanted ?? expert.services.find((s) => s.id !== rescue?.serviceId) ?? expert.services[0];

@@ -1,4 +1,4 @@
-import { ServiceError } from "../../http/direct-handler";
+import { AppError } from "../../http/errors";
 import { toItem, toMinutes, toPrefs } from "./notifications.mapper";
 import { createNotificationsRepository, type NotificationsRepository } from "./notifications.repository";
 import { QUIET_TIME, type NotificationList, type NotificationPrefs } from "./notifications.schemas";
@@ -10,7 +10,7 @@ export function createNotificationsService(repo: NotificationsRepository = creat
       return { items: rows.map(toItem), unread };
     },
 
-    async markRead(userId: string, id?: number): Promise<{ ok: true }> {
+    async markRead(userId: string, id?: number | null): Promise<{ ok: true }> {
       await repo.markRead(userId, id ?? null);
       return { ok: true };
     },
@@ -23,7 +23,7 @@ export function createNotificationsService(repo: NotificationsRepository = creat
     async savePrefs(userId: string, patch: Partial<NotificationPrefs>): Promise<NotificationPrefs> {
       const next = { ...toPrefs(await repo.prefs(userId)), ...patch };
       for (const v of [next.quietFrom, next.quietTo]) {
-        if (!QUIET_TIME.test(v)) throw new ServiceError(400, "Quiet hours must be a time like 22:00");
+        if (!QUIET_TIME.test(v)) throw AppError.badRequest("Quiet hours must be a time like 22:00");
       }
       const yn = (on: boolean) => (on ? "Y" : "N");
       await repo.savePrefs(userId, {
