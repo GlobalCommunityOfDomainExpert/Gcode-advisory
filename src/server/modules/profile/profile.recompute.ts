@@ -1,13 +1,16 @@
+import { progress, type ProfileInput } from "../../../lib/profile/rules";
+import type { Category } from "../../../lib/profile/subcategories";
+import type { Service } from "../../../lib/profile/types";
 import type { TransactionHandle } from "../../db/transaction";
 
-// GCODE_PROFILE_API.RECOMPUTE, Postgres only: how complete a profile is. One that drops below 100% goes off show.
+// How complete a profile is, Postgres only, by the rules in lib/profile/rules. One that drops below 100% goes off show.
 
-export type ProfileRoleKey = "expert" | "intern" | "startup" | "institute";
+export type ProfileRoleKey = Category;
 
 export async function roleOf(db: TransactionHandle, userId: string): Promise<ProfileRoleKey | null> {
   const row = await db.queryOne<{ role: ProfileRoleKey | null }>(
     `SELECT CASE r.role_name WHEN 'EXPERT' THEN 'expert' WHEN 'FRESHER' THEN 'intern'
-                             WHEN 'STARTUP' THEN 'startup' WHEN 'BUSINESS' THEN 'startup' WHEN 'INSTITUTION' THEN 'institute' END AS role
+                             WHEN 'STARTUP' THEN 'startup' WHEN 'BUSINESS' THEN 'startup' WHEN 'INSTITUTION' THEN 'institute' WHEN 'INVESTOR' THEN 'investor' END AS role
        FROM gcode_users u JOIN gcode_roles r ON r.role_id = u.role_id
       WHERE u.user_id = :userId`,
     { userId },
@@ -19,148 +22,120 @@ export async function ensureProfile(db: TransactionHandle, userId: string): Prom
   await db.execute("INSERT INTO gcode_profiles (user_id) VALUES (:userId) ON CONFLICT DO NOTHING", { userId });
 }
 
-const has = (table: string, extra = "") => `EXISTS (SELECT 1 FROM ${table} t WHERE t.user_id = u.user_id${extra})`;
-const file = (kind: string) => has("gcode_profile_files", ` AND t.kind = '${kind}'`);
+/** Everything the rules look at, for any number of profiles in one query (a round trip each is too slow). */
+const FACTS = `
+  SELECT u.user_id AS user_id, r.role_name AS role_name, u.full_name AS full_name, u.location, u.short_bio AS short_bio,
+         p.headline, p.pitch, p.engagement, p.display_name AS display_name, p.completeness, p.published,
+         p.details, coalesce(x.data, '{}'::jsonb) AS private_data,
+         (SELECT count(*) FROM gcode_expert_domains t WHERE t.user_id = u.user_id) AS domains,
+         (SELECT count(*) FROM gcode_profile_skills t WHERE t.user_id = u.user_id) AS skills,
+         (SELECT coalesce(jsonb_agg(t.kind), '[]'::jsonb) FROM gcode_profile_files t WHERE t.user_id = u.user_id) AS files,
+         (SELECT c.name FROM gcode_profile_contacts c WHERE c.user_id = u.user_id ORDER BY c.sort_order, c.id LIMIT 1) AS contact_name,
+         (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                    'typed', s.service_type_id IS NOT NULL,
+                    'priced', s.rate_minor IS NOT NULL,
+                    'scheduled', EXISTS (SELECT 1 FROM gcode_service_availability a WHERE a.service_id = s.id))), '[]'::jsonb)
+            FROM gcode_services s WHERE s.user_id = u.user_id) AS services
+    FROM gcode_users u
+    JOIN gcode_roles r ON r.role_id = u.role_id
+    JOIN gcode_profiles p ON p.user_id = u.user_id
+    LEFT JOIN gcode_profile_private x ON x.user_id = u.user_id`;
 
-/** One condition per thing a role has to fill in. `u` is the user, `p` the profile. */
-function checks(role: ProfileRoleKey): string[] {
-  const basic = ["u.full_name IS NOT NULL", file("photo")];
-  const career = has("gcode_profile_career", " AND t.title IS NOT NULL");
-  const education = has("gcode_profile_education", " AND t.institution IS NOT NULL");
-  const skills = has("gcode_profile_skills");
-  if (role === "expert") {
-    const community = "p.engagement IS NOT DISTINCT FROM 'COMMUNITY'";
-    return [
-      ...basic,
-      has("gcode_expert_domains"),
-      "p.headline IS NOT NULL",
-      skills,
-      "p.engagement IS NOT NULL",
-      career,
-      education,
-      "u.short_bio IS NOT NULL",
-      "p.pitch IS NOT NULL",
-      // a community member needs no services
-      `${community} OR (${has("gcode_services")} AND NOT ${has("gcode_services", " AND t.service_type_id IS NULL")})`,
-      `${community} OR ${has("gcode_services", " AND t.rate_minor IS NOT NULL AND EXISTS (SELECT 1 FROM gcode_service_availability a WHERE a.service_id = t.id)")}`,
-    ];
+interface Facts {
+  user_id: string;
+  role_name: string;
+  full_name: string | null;
+  location: string | null;
+  short_bio: string | null;
+  headline: string | null;
+  pitch: string | null;
+  engagement: string | null;
+  display_name: string | null;
+  completeness: number;
+  published: string;
+  details: Record<string, unknown>;
+  private_data: Record<string, unknown>;
+  domains: number;
+  skills: number;
+  files: string[];
+  contact_name: string | null;
+  services: { typed: boolean; priced: boolean; scheduled: boolean }[];
+}
+
+const CATEGORY: Record<string, Category> = { EXPERT: "expert", FRESHER: "intern", STARTUP: "startup", BUSINESS: "startup", INSTITUTION: "institute", INVESTOR: "investor" };
+
+function inputOf(category: Category, f: Facts): ProfileInput {
+  const fields: Record<string, string> = {};
+  const lists: Record<string, unknown[]> = {};
+  for (const [key, value] of Object.entries({ ...f.details, ...f.private_data })) {
+    if (Array.isArray(value)) lists[key] = value;
+    else if (typeof value === "string") fields[key] = value;
   }
-  if (role === "intern") {
-    return [
-      ...basic,
-      "p.headline IS NOT NULL",
-      skills,
-      "u.short_bio IS NOT NULL",
-      "p.pitch IS NOT NULL",
-      career,
-      education,
-      has("gcode_fresher_projects", " AND t.title IS NOT NULL"),
-    ];
-  }
-  if (role === "startup") {
-    const detail = (column: string) => has("gcode_startup_details", ` AND t.${column} IS NOT NULL`);
-    return [
-      ...basic,
-      "p.pitch IS NOT NULL",
-      detail("stage_id"),
-      detail("funding_id"),
-      detail("team_size"),
-      detail("domain_id"),
-      "u.location IS NOT NULL",
-      detail("linkedin_url"),
-      detail("public_domain"),
-      file("deck"),
-      has("gcode_profile_contacts", " AND t.name IS NOT NULL"),
-    ];
-  }
-  const detail = (column: string) => has("gcode_institution_details", ` AND t.${column} IS NOT NULL`);
-  // the institution's contact person is the first contact row
-  const contact = (column: string) =>
-    `(SELECT c.${column} FROM gcode_profile_contacts c WHERE c.user_id = u.user_id ORDER BY c.sort_order, c.id LIMIT 1) IS NOT NULL`;
-  return [
-    ...basic,
-    "p.display_name IS NOT NULL",
-    detail("website"),
-    detail("institution_type_id"),
-    "u.short_bio IS NOT NULL",
-    file("banner"),
-    file("logo"),
-    contact("name"),
-    contact("email"),
-    contact("phone"),
-  ];
+  const columns: Record<string, string | null> = {
+    fullName: f.full_name,
+    location: f.location,
+    currentTitle: f.headline,
+    pitch: f.pitch,
+    bio: f.short_bio,
+    engagement: f.engagement?.toLowerCase() ?? null,
+    bizName: f.display_name,
+    instName: f.display_name,
+    invName: f.display_name,
+    cName: f.contact_name,
+  };
+  for (const [key, value] of Object.entries(columns)) if (value) fields[key] = value;
+  // only how many there are matters to the rules
+  lists.domains = Array(Number(f.domains)).fill(0);
+  lists.skills = Array(Number(f.skills)).fill(0);
+  const days = (on: boolean) => ({ mon: { on, s: "10:00", e: "12:00" } }) as unknown as Service["days"];
+  return {
+    category,
+    subcategory: fields.subcategory ?? "",
+    fields,
+    lists,
+    files: Object.fromEntries(f.files.map((kind) => [kind, true])),
+    services: f.services.map((s) => ({ type: s.typed ? "set" : "", rate: s.priced ? "0" : "", days: days(s.scheduled) })),
+  };
+}
+
+/** Stores the score of the rows given, and takes down any that are no longer complete. */
+async function score(db: TransactionHandle, facts: Facts[]): Promise<void> {
+  const changed = facts.flatMap((f) => {
+    const category = CATEGORY[f.role_name];
+    if (!category) return [];
+    const pct = progress(inputOf(category, f)).pct;
+    const stale = pct !== Number(f.completeness) || (pct < 100 && f.published === "Y");
+    return stale ? [{ id: f.user_id, pct }] : [];
+  });
+  if (!changed.length) return;
+  const rows = JSON.stringify(changed);
+  await db.execute(
+    `UPDATE gcode_profiles p
+        SET completeness = s.pct,
+            published = CASE WHEN s.pct < 100 THEN 'N' ELSE p.published END,
+            published_at = CASE WHEN s.pct < 100 THEN NULL ELSE p.published_at END,
+            updated_at = now() AT TIME ZONE 'utc'
+       FROM json_to_recordset(CAST(:rows AS json)) AS s(id uuid, pct integer)
+      WHERE p.user_id = s.id`,
+    { rows },
+  );
+  await db.execute(
+    `UPDATE gcode_users u
+        SET is_profile_complete = CASE WHEN s.pct = 100 THEN 'Y' ELSE 'N' END, updated_at = now() AT TIME ZONE 'utc'
+       FROM json_to_recordset(CAST(:rows AS json)) AS s(id uuid, pct integer)
+      WHERE u.user_id = s.id`,
+    { rows },
+  );
 }
 
 export async function recompute(db: TransactionHandle, userId: string): Promise<void> {
-  const role = await roleOf(db, userId);
-  if (!role) return;
+  if (!(await roleOf(db, userId))) return;
   await ensureProfile(db, userId);
-  const all = checks(role);
-  const row = await db.queryOne<{ filled: number }>(
-    `SELECT ${all.map((c) => `CASE WHEN ${c} THEN 1 ELSE 0 END`).join(" + ")} AS filled
-       FROM gcode_users u JOIN gcode_profiles p ON p.user_id = u.user_id
-      WHERE u.user_id = :userId`,
-    { userId },
-  );
-  const pct = Math.round((Number(row?.filled ?? 0) / all.length) * 100);
-  await db.execute(
-    `UPDATE gcode_profiles
-        SET completeness = CAST(:pct AS integer),
-            published = CASE WHEN CAST(:pct AS integer) < 100 THEN 'N' ELSE published END,
-            published_at = CASE WHEN CAST(:pct AS integer) < 100 THEN NULL ELSE published_at END,
-            updated_at = now() AT TIME ZONE 'utc'
-      WHERE user_id = :userId`,
-    { pct, userId },
-  );
-  await db.execute(
-    "UPDATE gcode_users SET is_profile_complete = :done, updated_at = now() AT TIME ZONE 'utc' WHERE user_id = :userId",
-    { done: pct === 100 ? "Y" : "N", userId },
-  );
+  await score(db, (await db.query<Facts & Record<string, unknown>>(`${FACTS} WHERE u.user_id = :userId`, { userId })).rows);
 }
 
-/** The database role names that fill in each kind of profile (the same mapping as roleOf). */
-const ROLE_NAMES: Record<ProfileRoleKey, string> = {
-  expert: "'EXPERT'",
-  intern: "'FRESHER'",
-  startup: "'STARTUP', 'BUSINESS'",
-  institute: "'INSTITUTION'",
-};
-
-/**
- * RECOMPUTE for every published profile (or one person's), in one statement: a round trip per profile is far too slow
- * when the database is across the network. Rows whose score has not changed are left alone.
- */
+/** Every published profile (or one person's) rescored, before it is listed. */
 export async function recomputeShown(db: TransactionHandle, userId: string | null): Promise<void> {
-  const score = (Object.keys(ROLE_NAMES) as ProfileRoleKey[])
-    .map((role) => {
-      const all = checks(role);
-      const filled = all.map((c) => `CASE WHEN ${c} THEN 1 ELSE 0 END`).join(" + ");
-      return `WHEN r.role_name IN (${ROLE_NAMES[role]}) THEN ROUND((${filled}) * 100.0 / ${all.length})`;
-    })
-    .join("\n");
   const one = userId === null ? "" : " AND p.user_id = :userId";
-  await db.execute(
-    `WITH scored AS (
-       SELECT u.user_id, CASE ${score} END AS pct
-         FROM gcode_users u
-         JOIN gcode_profiles p ON p.user_id = u.user_id
-         JOIN gcode_roles r ON r.role_id = u.role_id
-        WHERE p.published = 'Y'${one}
-     ), shown AS (
-       UPDATE gcode_profiles p
-          SET completeness = s.pct,
-              published = CASE WHEN s.pct < 100 THEN 'N' ELSE p.published END,
-              published_at = CASE WHEN s.pct < 100 THEN NULL ELSE p.published_at END,
-              updated_at = now() AT TIME ZONE 'utc'
-         FROM scored s
-        WHERE p.user_id = s.user_id AND s.pct IS NOT NULL AND (s.pct < 100 OR p.completeness IS DISTINCT FROM s.pct)
-     )
-     UPDATE gcode_users u
-        SET is_profile_complete = CASE WHEN s.pct = 100 THEN 'Y' ELSE 'N' END,
-            updated_at = now() AT TIME ZONE 'utc'
-       FROM scored s
-      WHERE u.user_id = s.user_id AND s.pct IS NOT NULL
-        AND u.is_profile_complete IS DISTINCT FROM CASE WHEN s.pct = 100 THEN 'Y' ELSE 'N' END`,
-    userId === null ? {} : { userId },
-  );
+  await score(db, (await db.query<Facts & Record<string, unknown>>(`${FACTS} WHERE p.published = 'Y'${one}`, userId === null ? {} : { userId })).rows);
 }

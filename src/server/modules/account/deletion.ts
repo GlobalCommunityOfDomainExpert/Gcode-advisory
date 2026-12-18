@@ -130,6 +130,8 @@ const PERSONAL = [
   "gcode_profile_education",
   "gcode_profile_files",
   "gcode_profile_skills",
+  "gcode_profile_private",
+  "gcode_bookmarks",
   "gcode_expert_domains",
   "gcode_fresher_projects",
   "gcode_startup_details",
@@ -141,9 +143,10 @@ const PERSONAL = [
 
 async function erase(db: Tx, userId: string): Promise<void> {
   for (const table of PERSONAL) await db.execute(`DELETE FROM ${table} WHERE user_id = :userId`, { userId });
+  await db.execute("DELETE FROM gcode_bookmarks WHERE target_id = :userId", { userId });
   await db.execute("DELETE FROM gcode_service_availability WHERE service_id IN (SELECT id FROM gcode_services WHERE user_id = :userId)", { userId });
   await db.execute(
-    `UPDATE gcode_profiles SET headline = NULL, pitch = NULL, display_name = NULL, public_slug = NULL, completeness = 0,
+    `UPDATE gcode_profiles SET details = '{}'::jsonb, headline = NULL, pitch = NULL, display_name = NULL, public_slug = NULL, completeness = 0,
             published = 'N', published_at = NULL, deactivated_at = coalesce(deactivated_at, now()) WHERE user_id = :userId`,
     { userId },
   );

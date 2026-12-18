@@ -47,6 +47,10 @@ export const FILE_RULES: Record<FileKind, { maxBytes: number; types: ("png" | "j
   banner: { maxBytes: 5 * 1024 * 1024, types: ["png", "jpeg"], label: "a JPG or PNG up to 5 MB" },
   logo: { maxBytes: 5 * 1024 * 1024, types: ["png", "jpeg"], label: "a JPG or PNG up to 5 MB" },
   deck: { maxBytes: 10 * 1024 * 1024, types: ["pdf"], label: "a PDF up to 10 MB" },
+  resume: { maxBytes: 5 * 1024 * 1024, types: ["pdf"], label: "a PDF up to 5 MB" },
+  brochure: { maxBytes: 10 * 1024 * 1024, types: ["pdf"], label: "a PDF up to 10 MB" },
+  proof: { maxBytes: 5 * 1024 * 1024, types: ["pdf"], label: "a PDF up to 5 MB" },
+  credential: { maxBytes: 5 * 1024 * 1024, types: ["pdf"], label: "a PDF up to 5 MB" },
 };
 
 /** The type-ahead term: control characters out, trimmed, at most 40 characters. Empty means "no lookup". */

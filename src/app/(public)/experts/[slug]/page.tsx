@@ -10,6 +10,8 @@ import { clientIp } from "@/lib/server/guard";
 import { hit } from "@/lib/server/rate-limit";
 import { isBrowseOnly } from "@/lib/profile/types";
 import { findRescueOffer } from "@/lib/server/rescue";
+import { membersService } from "@/server/modules/members/members.service";
+import { MemberActions } from "../../profiles/[id]/member-actions";
 import { ContinueBanner } from "./_components/continue-banner";
 
 const SLUG = /^[a-zA-Z0-9-]{1,60}$/;
@@ -59,5 +61,16 @@ export default async function PublicExpertPage({ params, searchParams }: { param
       banner = <ContinueBanner booking={found.booking} expertName={res.data.name} offer={found.offer} expiresAt={found.expiresAt} autoOpen={keep === "1"} />;
     }
   }
-  return <ExpertPublicView e={res.data} session={session} banner={banner} rescue={rescue} viewOnly={viewOnly} />;
+  // null = bookmarks aren't available (signed out, own page, or Oracle): no button
+  const bookmarked = session && session.userId !== res.data.userId ? await membersService.isBookmarked(session.userId, res.data.userId).catch(() => null) : null;
+  return (
+    <>
+      {bookmarked !== null && (
+        <div className="mb-3 flex justify-end">
+          <MemberActions id={res.data.userId} bookmarked={bookmarked} contactable={false} />
+        </div>
+      )}
+      <ExpertPublicView e={res.data} session={session} banner={banner} rescue={rescue} viewOnly={viewOnly} />
+    </>
+  );
 }

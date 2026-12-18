@@ -63,7 +63,7 @@ describe("profile service", () => {
   });
 
   it("refuses someone who has not chosen a role", async () => {
-    expect(await refusal(createProfileService(fakeRepo()).load({ ...expert, role: "INVESTOR" }))).toEqual({
+    expect(await refusal(createProfileService(fakeRepo()).load({ ...expert, role: "ADMIN" }))).toEqual({
       code: "FORBIDDEN",
       message: "Finish choosing who you are first.",
     });
@@ -92,7 +92,7 @@ describe("profile service", () => {
     it("saves the parsed patch and returns the re-read profile", async () => {
       const repo = fakeRepo();
       const view = await createProfileService(repo).saveSection(expert, "basic", { fullName: "Asha R", location: "Pune", extra: "ignored" });
-      expect(repo.saveSection).toHaveBeenCalledWith("u-1", "basic", { fields: { fullName: "Asha R", location: "Pune" } });
+      expect(repo.saveSection).toHaveBeenCalledWith("u-1", "basic", { fields: { fullName: "Asha R" }, lists: {} });
       expect(view.profile.fields.fullName).toBe("Asha Rao");
     });
 

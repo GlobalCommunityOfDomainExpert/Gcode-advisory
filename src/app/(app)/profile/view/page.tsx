@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Globe, Link as LinkIcon, Mail, Pencil, Phone } from "lucide-react";
-import { Avatar, ButtonLink, Progress } from "@/components/atoms";
+import { Link as LinkIcon, Pencil } from "lucide-react";
+import { ButtonLink, Progress } from "@/components/atoms";
 import { Banner, EmptyState } from "@/components/molecules";
 import { AboutText, Chips, ExpList, Intro, RailCard, ReviewsBlock, Section, ServiceList, type ServiceItem } from "@/components/profile-view/kit";
 import { PublishControl } from "@/components/profile-view/publish-control";
@@ -44,16 +44,6 @@ function whenText(s: Service): string {
 
 const rateText = (s: Service, paymentsEnabled: boolean) => (s.rate === "" || s.rate === "0" ? "Free" : paymentsEnabled ? `₹${s.rate}` : "Paid (coming soon)");
 
-function Fact({ label, value }: { label: string; value: string }) {
-  if (!value) return null;
-  return (
-    <div>
-      <dt className="text-small text-text-secondary">{label}</dt>
-      <dd className="text-body text-text-primary mt-0.5 font-semibold">{value}</dd>
-    </div>
-  );
-}
-
 /**
  * My profile (view), laid out like the wireframe's owner view: the photo-forward intro, then a card per section with a pencil
  * and an "Add" prompt where a section is empty, and a rail with the profile status (publish or take down) and the public link.
@@ -63,6 +53,8 @@ export default async function ProfileViewPage() {
   const session = await getSession();
   const role = session && ROLE_BY_NAME[session.roleName];
   if (!session || !role) redirect("/sign-in");
+  // businesses, institutions and investors have one profile page; its owner can open it before publishing
+  if (role !== "expert" && role !== "intern") redirect(`/profiles/${session.userId}`);
 
   const loaded = await loadProfile({ session, role });
   if (!loaded) return <EmptyState title="We couldn’t load your profile" description="Please refresh the page in a moment." />;
@@ -71,19 +63,16 @@ export default async function ProfileViewPage() {
   const f = (k: string) => clean(doc.fields[k]);
   const pct = loaded.completion.pct;
   const complete = pct === 100;
-  const isOrg = role === "institute";
-  const isPerson = role === "expert" || role === "intern";
-  const name = (isOrg ? f("instName") : role === "startup" ? f("startupName") : f("fullName")) || (isOrg ? "Your institute" : role === "startup" ? "Your startup" : "Your name");
-  const headline = isOrg ? f("instType") : isPerson ? f("currentTitle") : role === "startup" ? "Startup / MSME" : "";
-  const photo = doc.files.photo?.url ?? doc.files.logo?.url;
+  const name = f("fullName") || "Your name";
+  const headline = f("currentTitle");
+  const photo = doc.files.photo?.url;
   const publicUrl = doc.publicSlug ? `${await siteUrl()}/experts/${doc.publicSlug}` : null;
 
   const career = doc.lists.career.filter((c) => clean(c.title));
   const education = doc.lists.education.filter((e) => clean(e.institution));
   const projects = doc.lists.projects.filter((p) => clean(p.title));
-  const contacts = doc.lists.contacts.filter((c) => clean(c.name));
   const services = doc.services.filter((s) => clean(s.type));
-  const orgs = isPerson ? [career[0]?.org, education[0]?.institution].filter((x): x is string => !!x) : [];
+  const orgs = [career[0]?.org, education[0]?.institution].filter((x): x is string => !!x);
 
   // The next free time, only for a published expert (the public page already knows it).
   let availability: string | null = null;
@@ -110,7 +99,7 @@ export default async function ProfileViewPage() {
     cta: "Edit",
   }));
 
-  const editTabForIntro = role === "expert" ? "expertise" : isPerson ? "profile" : role === "startup" ? "company" : "info";
+  const editTabForIntro = role === "expert" ? "expertise" : "profile";
   const actions = (
     <>
       <ButtonLink href={editTab(editTabForIntro)}>
@@ -194,68 +183,7 @@ export default async function ProfileViewPage() {
             </>
           )}
 
-          {role === "startup" && (
-            <>
-              <OwnerSection title="About" has={!!f("pitch")} tab="pitch" prompt="Explain what you’re building in a sentence.">
-                <AboutText bio={f("pitch")} />
-              </OwnerSection>
-              <OwnerSection title="Company" has={[f("stage"), f("funding"), f("teamSize"), f("industry"), f("location")].some(Boolean)} tab="company" prompt="Add stage, funding, team size and industry.">
-                <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-                  <Fact label="Startup stage" value={f("stage")} />
-                  <Fact label="Funding status" value={f("funding")} />
-                  <Fact label="Team size" value={f("teamSize") ? `${f("teamSize")} people` : ""} />
-                  <Fact label="Industry" value={f("industry")} />
-                  <Fact label="Location" value={f("location")} />
-                </dl>
-              </OwnerSection>
-              <OwnerSection title="Team & contacts" has={contacts.length > 0} tab="team" prompt="Add who people should contact.">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {contacts.map((c, i) => (
-                    <div key={i} className="bg-bg-subtle ring-primary/5 rounded-md p-5 ring-1">
-                      <div className="flex items-center gap-3">
-                        <Avatar alt={c.name} size="lg" />
-                        <div className="min-w-0">
-                          <p className="text-body text-text-primary truncate font-semibold">{c.name}</p>
-                          <p className="text-small text-text-secondary truncate">{c.role}</p>
-                        </div>
-                      </div>
-                      <div className="text-small text-text-secondary mt-4 space-y-1.5">
-                        {clean(c.email) && (
-                          <p className="flex items-center gap-2">
-                            <Mail className="size-4" aria-hidden="true" />
-                            {c.email}
-                          </p>
-                        )}
-                        {clean(c.phone) && (
-                          <p className="flex items-center gap-2">
-                            <Phone className="size-4" aria-hidden="true" />
-                            {c.phone}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </OwnerSection>
-            </>
-          )}
-
-          {role === "institute" && (
-            <>
-              <OwnerSection title="About" has={!!f("about")} tab="info" prompt="Describe your institute.">
-                <AboutText bio={f("about")} />
-              </OwnerSection>
-              <OwnerSection title="Institute" has={!!(f("instType") || f("website"))} tab="info" prompt="Add type and website.">
-                <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-                  <Fact label="Type of institute" value={f("instType")} />
-                  <Fact label="Official website" value={f("website")} />
-                </dl>
-              </OwnerSection>
-            </>
-          )}
-
-          {isPerson && (
-            <>
+          <>
               <OwnerSection title="Experience" has={career.length > 0} tab="journey" prompt={role === "intern" ? "Add internships or jobs." : "Add where you’ve worked."}>
                 <ExpList items={career.map((c) => ({ title: c.title, sub: c.org, period: c.period, desc: c.desc }))} />
               </OwnerSection>
@@ -270,57 +198,12 @@ export default async function ProfileViewPage() {
               <OwnerSection title="Skills & tools" has={doc.lists.skills.length > 0} tab={role === "expert" ? "expertise" : "profile"} prompt="Add skills and tools.">
                 <Chips items={doc.lists.skills} />
               </OwnerSection>
-            </>
-          )}
+          </>
           {received && <ReviewsBlock count={received.count} average={received.average} items={received.items} />}
         </div>
 
         <aside className="lg:self-stretch">
           <div className="space-y-5 lg:sticky lg:top-4">
-            {role === "startup" && (f("linkedin") || f("domain")) && (
-              <RailCard title="Links">
-                <div className="text-body text-primary space-y-3 font-medium">
-                  {f("linkedin") && (
-                    <p className="flex items-center gap-2.5">
-                      <LinkIcon className="text-text-secondary size-4" aria-hidden="true" />
-                      <span className="truncate">{f("linkedin")}</span>
-                    </p>
-                  )}
-                  {f("domain") && (
-                    <p className="flex items-center gap-2.5">
-                      <Globe className="text-text-secondary size-4" aria-hidden="true" />
-                      <span className="truncate">{f("domain")}</span>
-                    </p>
-                  )}
-                </div>
-              </RailCard>
-            )}
-            {role === "institute" && f("cName") && (
-              <RailCard title="Contact">
-                <div className="flex items-center gap-3">
-                  <Avatar alt={f("cName")} size="lg" />
-                  <div className="min-w-0">
-                    <p className="text-body text-text-primary truncate font-semibold">{f("cName")}</p>
-                    <p className="text-small text-text-secondary">Contact person</p>
-                  </div>
-                </div>
-                <div className="text-small text-text-secondary mt-4 space-y-1.5">
-                  {f("cEmail") && (
-                    <p className="flex items-center gap-2">
-                      <Mail className="size-4" aria-hidden="true" />
-                      {f("cEmail")}
-                    </p>
-                  )}
-                  {f("cPhone") && (
-                    <p className="flex items-center gap-2">
-                      <Phone className="size-4" aria-hidden="true" />
-                      {f("cPhone")}
-                    </p>
-                  )}
-                </div>
-              </RailCard>
-            )}
-
             <RailCard title="Profile status">
               <div className="text-small flex items-center justify-between">
                 <span className={`${complete ? "text-success" : "text-text-primary"} font-semibold`}>{complete ? "Profile complete" : "Profile completion"}</span>

@@ -2,6 +2,10 @@ import { randomBytes } from "node:crypto";
 import { BASE_PATH } from "../../../lib/base-path";
 import { transaction, type TransactionHandle } from "../../db/transaction";
 import { AppError } from "../../http/errors";
+import { fileKindsFor } from "../../../lib/profile/sections";
+import type { FileKind } from "../../../lib/profile/types";
+import { stepsFor } from "../../../lib/profile/rules";
+import { fieldsFor } from "../../../lib/profile/fields";
 import { bad, day, has, isObject, item, list, minutes, str, type Body } from "./profile.input";
 import { paymentsEnabled, setting } from "../../settings";
 import { publicSlug as slugOf } from "./public-slug";
@@ -10,18 +14,14 @@ import { ensureProfile, recompute, roleOf, type ProfileRoleKey } from "./profile
 // GCODE_PROFILE_API in TypeScript, Postgres only (on Oracle, profile.repository.ts calls the package itself). Every call is
 // one transaction, as every PL/SQL block was: a refusal leaves nothing half-saved. Only profile.repository.ts uses this file.
 
-const SECTIONS: Record<ProfileRoleKey, string[]> = {
-  expert: ["basic", "expertise", "journey", "about", "services"],
-  intern: ["basic", "profile", "journey", "projects"],
-  startup: ["basic", "pitch", "company", "team"],
-  institute: ["basic", "info", "contact"],
-};
 const WEEK = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const DURATIONS: Record<string, number> = { "15 min": 15, "30 min": 30, "45 min": 45, "1 hr": 60 };
 const BUFFERS: Record<string, number> = { "No buffer": 0, "5 min": 5, "10 min": 10, "15 min": 15, "30 min": 30 };
 const UTC_NOW = "now() AT TIME ZONE 'utc'";
 const MAX_IMAGE = 5 * 1024 * 1024;
 const MAX_DECK = 10 * 1024 * 1024;
+/** The upload kinds that are PDF documents; the rest are images. */
+const DOCUMENTS = new Set(["deck", "resume", "brochure", "proof", "credential"]);
 
 type Row = Record<string, unknown>;
 type Db = TransactionHandle;
@@ -57,63 +57,36 @@ async function document(db: Db, userId: string) {
     "SELECT full_name, location, short_bio FROM gcode_users WHERE user_id = :userId",
     id,
   );
-  const [p] = await rows<{ headline: string | null; pitch: string | null; engagement: string | null; display_name: string | null; published: string }>(
+  const [p] = await rows<{
+    headline: string | null; pitch: string | null; engagement: string | null; display_name: string | null; published: string;
+    details: Record<string, unknown>;
+  }>(db, "SELECT headline, pitch, engagement, display_name, published, details FROM gcode_profiles WHERE user_id = :userId", id);
+  const [own] = await rows<{ data: Record<string, unknown>; verification: string; transfer_to: string | null }>(
     db,
-    "SELECT headline, pitch, engagement, display_name, published FROM gcode_profiles WHERE user_id = :userId",
+    "SELECT data, verification, transfer_to FROM gcode_profile_private WHERE user_id = :userId",
     id,
   );
-  const firstContact = () =>
-    rows<{ name: string | null; email: string | null; phone: string | null }>(
-      db,
-      "SELECT name, email, phone FROM gcode_profile_contacts WHERE user_id = :userId ORDER BY sort_order, id LIMIT 1",
-      id,
-    );
 
   const fields: Record<string, unknown> = {};
+  const picked: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries({ ...p.details, ...own?.data })) (Array.isArray(value) ? picked : fields)[key] = value;
   put(fields, "fullName", u.full_name);
   put(fields, "location", u.location);
-  if (role === "expert" || role === "intern") {
-    put(fields, "currentTitle", p.headline);
-    put(fields, "bio", u.short_bio);
-    put(fields, "pitch", p.pitch);
-    if (role === "expert") put(fields, "engagement", p.engagement?.toLowerCase());
-  } else if (role === "startup") {
-    put(fields, "pitch", p.pitch);
-    const [d] = await rows<Record<string, string | number | null>>(
+  put(fields, "currentTitle", p.headline);
+  put(fields, "pitch", p.pitch);
+  if (role === "expert" || role === "intern") put(fields, "bio", u.short_bio);
+  if (role === "institute") put(fields, "about", u.short_bio);
+  if (role === "expert") put(fields, "engagement", p.engagement?.toLowerCase());
+  if (ORG_NAME[role]) put(fields, ORG_NAME[role], p.display_name);
+  if (role === "institute") {
+    const [c] = await rows<{ name: string | null; role_title: string | null; email: string | null; phone: string | null }>(
       db,
-      `SELECT st.name AS stage, fs.name AS funding, d.team_size, d.linkedin_url, d.public_domain, dm.name AS industry
-         FROM gcode_startup_details d
-         LEFT JOIN gcode_domains dm ON dm.id = d.domain_id
-         LEFT JOIN gcode_startup_stages st ON st.id = d.stage_id
-         LEFT JOIN gcode_funding_statuses fs ON fs.id = d.funding_id
-        WHERE d.user_id = :userId`,
+      "SELECT name, role_title, email, phone FROM gcode_profile_contacts WHERE user_id = :userId ORDER BY sort_order, id LIMIT 1",
       id,
     );
-    if (d) {
-      put(fields, "stage", d.stage);
-      put(fields, "funding", d.funding);
-      put(fields, "teamSize", d.team_size === null ? null : String(d.team_size));
-      put(fields, "industry", d.industry);
-      put(fields, "linkedin", d.linkedin_url);
-      put(fields, "domain", d.public_domain);
-    }
-  } else {
-    put(fields, "instName", p.display_name);
-    put(fields, "about", u.short_bio);
-    const [d] = await rows<{ website: string | null; institution_type: string | null }>(
-      db,
-      `SELECT d.website, t.name AS institution_type
-         FROM gcode_institution_details d LEFT JOIN gcode_institution_types t ON t.id = d.institution_type_id
-        WHERE d.user_id = :userId`,
-      id,
-    );
-    if (d) {
-      put(fields, "website", d.website);
-      put(fields, "instType", d.institution_type);
-    }
-    const [c] = await firstContact();
     if (c) {
       put(fields, "cName", c.name);
+      put(fields, "cDesig", c.role_title);
       put(fields, "cEmail", c.email);
       put(fields, "cPhone", c.phone);
     }
@@ -121,6 +94,7 @@ async function document(db: Db, userId: string) {
 
   const names = async (sql: string) => (await rows<{ name: string }>(db, sql, id)).map((r) => r.name);
   const lists = {
+    ...picked,
     domains: await names(
       "SELECT d.name FROM gcode_expert_domains e JOIN gcode_domains d ON d.id = e.domain_id WHERE e.user_id = :userId ORDER BY d.sort_order",
     ),
@@ -224,6 +198,8 @@ async function document(db: Db, userId: string) {
     daysOff,
     files,
     published,
+    verification: own?.verification ?? "",
+    transferTo: own?.transfer_to ?? "",
     ...(publicSlug ? { publicSlug } : {}),
     payoutSet: Number(money.payout) > 0,
     paymentsEnabled: paymentsEnabled(),
@@ -348,14 +324,19 @@ async function saveServices(db: Db, userId: string, o: Body) {
   }
 }
 
-/** Fields kept on the user or the profile row: [body key, table, column, longest]. */
-const PLAIN: [string, "gcode_users" | "gcode_profiles", string, number][] = [
-  ["location", "gcode_users", "location", 120],
-  ["currentTitle", "gcode_profiles", "headline", 120],
-  ["pitch", "gcode_profiles", "pitch", 300],
-  ["bio", "gcode_users", "short_bio", 600],
-  ["about", "gcode_users", "short_bio", 800], // the institution's "About" uses the same column
-];
+const ORG_NAME: Partial<Record<ProfileRoleKey, string>> = { startup: "bizName", institute: "instName", investor: "invName" };
+
+/** Fields with a column of their own: key -> [table, column, longest]. Every other field lives in gcode_profiles.details. */
+const COLUMNS: Record<string, ["gcode_users" | "gcode_profiles", string, number]> = {
+  location: ["gcode_users", "location", 120],
+  currentTitle: ["gcode_profiles", "headline", 120],
+  pitch: ["gcode_profiles", "pitch", 300],
+  bio: ["gcode_users", "short_bio", 600],
+  about: ["gcode_users", "short_bio", 800], // the institution's "About" uses the same column
+  bizName: ["gcode_profiles", "display_name", 150],
+  instName: ["gcode_profiles", "display_name", 150],
+  invName: ["gcode_profiles", "display_name", 150],
+};
 
 /** `column = value` on the caller's own row. Table and column names are only ever ones written in this file. */
 async function set(db: Db, table: string, column: string, value: string | number | null, userId: string) {
@@ -363,24 +344,65 @@ async function set(db: Db, table: string, column: string, value: string | number
   await db.execute(`UPDATE ${table} SET ${column} = :value${touched} WHERE user_id = :userId`, { value, userId });
 }
 
-async function saveCompany(db: Db, userId: string, o: Body) {
-  await db.execute("INSERT INTO gcode_startup_details (user_id) VALUES (:userId) ON CONFLICT DO NOTHING", { userId });
-  const save = (column: string, value: string | number | null) => set(db, "gcode_startup_details", column, value, userId);
-  if (has(o, "stage")) await save("stage_id", await idByName(db, "gcode_startup_stages", str(o, "stage", 60), "Unknown startup stage"));
-  if (has(o, "funding")) await save("funding_id", await idByName(db, "gcode_funding_statuses", str(o, "funding", 60), "Unknown funding status"));
-  if (has(o, "teamSize")) {
-    const size = str(o, "teamSize", 6);
-    if (size !== null && !/^[1-9][0-9]{0,5}$/.test(size)) throw bad("Invalid team size");
-    await save("team_size", size === null ? null : Number(size));
+/** A key with an empty value is removed, so "filled" means the same everywhere. */
+async function merge(db: Db, table: "gcode_profiles" | "gcode_profile_private", column: "details" | "data", patch: Record<string, unknown>, userId: string) {
+  const keys = Object.keys(patch);
+  if (!keys.length) return;
+  const keep = Object.fromEntries(Object.entries(patch).filter(([, v]) => (Array.isArray(v) ? v.length > 0 : v !== null && v !== "")));
+  const drop = keys.filter((k) => !(k in keep));
+  await db.execute(
+    `UPDATE ${table}
+        SET ${column} = (${column} - ARRAY(SELECT json_array_elements_text(CAST(:drop AS json)))) || CAST(:keep AS jsonb)
+      WHERE user_id = :userId`,
+    { drop: JSON.stringify(drop), keep: JSON.stringify(keep), userId },
+  );
+}
+
+/** Saves the fields the field table puts on this step; lists and services are saved by their own writers. */
+async function saveFields(db: Db, userId: string, role: ProfileRoleKey, sub: string, section: string, o: Body) {
+  const open: Record<string, unknown> = {};
+  const closed: Record<string, unknown> = {};
+  const defs = fieldsFor(role, sub, section as never);
+  for (const def of defs) {
+    if (def.kind === "file" || !has(o, def.key)) continue;
+    if (def.kind === "chips") {
+      if (def.key !== "domains" && def.key !== "skills") open[def.key] = o[def.key];
+      continue;
+    }
+    if (def.key === "fullName") {
+      const name = str(o, "fullName", 100);
+      if (name === null) throw bad("Name can't be empty");
+      await set(db, "gcode_users", "full_name", name, userId);
+      continue;
+    }
+    const column = COLUMNS[def.key];
+    if (column) await set(db, column[0], column[1], str(o, def.key, column[2]), userId);
+    else if (section !== "contact") (def.private ? closed : open)[def.key] = str(o, def.key, def.max ?? 150);
   }
-  if (has(o, "industry")) await save("domain_id", await domainId(db, str(o, "industry", 100)));
-  if (has(o, "linkedin")) await save("linkedin_url", str(o, "linkedin", 300));
-  if (has(o, "domain")) await save("public_domain", str(o, "domain", 300));
+  if (section === "basic") {
+    if (has(o, "subcategory")) open.subcategory = str(o, "subcategory", 60);
+    if (has(o, "subcategoryOther")) open.subcategoryOther = str(o, "subcategoryOther", 100);
+  }
+  await merge(db, "gcode_profiles", "details", open, userId);
+  if (Object.keys(closed).length) {
+    await db.execute("INSERT INTO gcode_profile_private (user_id) VALUES (:userId) ON CONFLICT DO NOTHING", { userId });
+    await merge(db, "gcode_profile_private", "data", closed, userId);
+    // asking for the badge: a number and a proof document, not reviewed yet
+    if (section === "poc") await requestVerification(db, userId);
+  }
+}
+
+async function requestVerification(db: Db, userId: string) {
+  await db.execute(
+    `UPDATE gcode_profile_private SET verification = 'PENDING', updated_at = ${UTC_NOW}
+      WHERE user_id = :userId AND verification IN ('', 'REJECTED') AND data ->> 'regNo' IS NOT NULL
+        AND EXISTS (SELECT 1 FROM gcode_profile_files f WHERE f.user_id = :userId AND f.kind = 'proof')`,
+    { userId },
+  );
 }
 
 async function saveSection(db: Db, userId: string, section: string, body: Body) {
   const role = await needRole(db, userId);
-  if (!SECTIONS[role].includes(section)) throw new AppError("NOT_FOUND", "Unknown section");
   // "fields" and "lists" are how the document is read back; their keys may come in either nested or flat
   const o: Body = { ...body };
   for (const group of ["fields", "lists"]) {
@@ -391,14 +413,11 @@ async function saveSection(db: Db, userId: string, section: string, body: Body) 
     Object.assign(o, inner);
   }
   await ensureProfile(db, userId);
-  if (has(o, "fullName")) {
-    const name = str(o, "fullName", 100);
-    if (name === null) throw bad("Name can't be empty");
-    await set(db, "gcode_users", "full_name", name, userId);
-  }
-  for (const [key, table, column, longest] of PLAIN) {
-    if (has(o, key)) await set(db, table, column, str(o, key, longest), userId);
-  }
+  const current = await db.queryOne<{ sub: string | null }>("SELECT details ->> 'subcategory' AS sub FROM gcode_profiles WHERE user_id = :userId", { userId });
+  const sub = (section === "basic" && has(o, "subcategory") ? str(o, "subcategory", 60) : current?.sub) ?? "";
+  if (!stepsFor(role, sub).some((s) => s.id === section)) throw new AppError("NOT_FOUND", "Unknown section");
+
+  await saveFields(db, userId, role, sub, section, o);
   if (has(o, "engagement")) {
     let value = str(o, "engagement", 10)?.toUpperCase() ?? null;
     if (value === "PAID" || value === "FREE") value = "PROVIDER";
@@ -428,25 +447,17 @@ async function saveSection(db: Db, userId: string, section: string, body: Body) 
     ]);
   } else if (section === "services") {
     await saveServices(db, userId, o);
-  } else if (section === "company") {
-    await saveCompany(db, userId, o);
-  } else if (section === "info") {
-    await db.execute("INSERT INTO gcode_institution_details (user_id) VALUES (:userId) ON CONFLICT DO NOTHING", { userId });
-    if (has(o, "instName")) await set(db, "gcode_profiles", "display_name", str(o, "instName", 150), userId);
-    if (has(o, "instType")) {
-      const type = await idByName(db, "gcode_institution_types", str(o, "instType", 60), "Unknown institution type");
-      await set(db, "gcode_institution_details", "institution_type_id", type, userId);
-    }
-    if (has(o, "website")) await set(db, "gcode_institution_details", "website", str(o, "website", 300), userId);
   } else if (section === "contact") {
     await clear(db, "gcode_profile_contacts", userId);
     const name = str(o, "cName", 100);
+    const designation = str(o, "cDesig", 100);
     const email = str(o, "cEmail", 254);
     const phone = str(o, "cPhone", 20);
     if (name !== null || email !== null || phone !== null) {
-      await db.execute("INSERT INTO gcode_profile_contacts (user_id, name, email, phone, sort_order) VALUES (:userId, :name, :email, :phone, 0)", {
-        userId, name, email, phone,
-      });
+      await db.execute(
+        "INSERT INTO gcode_profile_contacts (user_id, name, role_title, email, phone, sort_order) VALUES (:userId, :name, :designation, :email, :phone, 0)",
+        { userId, name, designation, email, phone },
+      );
     }
   }
   await db.execute(`UPDATE gcode_profiles SET updated_at = ${UTC_NOW} WHERE user_id = :userId`, { userId });
@@ -510,12 +521,11 @@ const HEADS: Record<string, string> = { "image/png": "89504e47", "image/jpeg": "
 
 async function saveFile(db: Db, userId: string, kind: string, o: Body) {
   const role = await needRole(db, userId);
-  const allowed = kind === "photo" || (kind === "deck" && role === "startup") || ((kind === "banner" || kind === "logo") && role === "institute");
-  if (!allowed) throw new AppError("NOT_FOUND", "Unknown upload");
+  if (!fileKindsFor(role).includes(kind as FileKind)) throw new AppError("NOT_FOUND", "Unknown upload");
   const name = str(o, "name", 200)?.replace(/[^A-Za-z0-9._-]/g, "-") ?? null;
   const mime = str(o, "contentType", 50);
   if (name === null || mime === null) throw bad("Missing file name or type");
-  const deck = kind === "deck";
+  const deck = DOCUMENTS.has(kind);
   if (deck ? mime !== "application/pdf" : mime !== "image/png" && mime !== "image/jpeg") throw bad("That file type is not allowed here");
 
   let content: Buffer | null = null;
@@ -544,6 +554,11 @@ async function saveFile(db: Db, userId: string, kind: string, o: Body) {
        object_url = excluded.object_url, public_key = excluded.public_key, created_at = ${UTC_NOW}`,
     { userId, kind, name, mime, content, object, key },
   );
+  if (kind === "logo") await set(db, "gcode_users", "profile_photo_url", fileUrl(key), userId);
+  if (kind === "proof") {
+    await db.execute("INSERT INTO gcode_profile_private (user_id) VALUES (:userId) ON CONFLICT DO NOTHING", { userId });
+    await requestVerification(db, userId);
+  }
   if (kind === "photo") await set(db, "gcode_users", "profile_photo_url", object ?? fileUrl(key), userId);
   if (kind === "banner") await set(db, "gcode_users", "banner_image_url", fileUrl(key), userId);
   await recompute(db, userId);

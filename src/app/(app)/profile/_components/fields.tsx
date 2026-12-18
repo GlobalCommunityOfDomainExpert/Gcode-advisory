@@ -6,6 +6,7 @@ import { X, type LucideIcon } from "lucide-react";
 import { Chip, FormField } from "@/components/molecules";
 import { SKILL_SUGGESTIONS } from "@/lib/profile/options";
 import { v1Request } from "@/lib/api/client";
+import { FinderField } from "./finder-field";
 import type { SkillMatches } from "@/server/modules/profile/profile.schemas";
 
 /* Small form building blocks shared by the profile tabs. They only render and report changes; the editor owns state. */
@@ -362,6 +363,7 @@ export interface ListFieldDef<T> {
   wide?: boolean;
   type?: "text" | "url" | "email" | "tel";
   max?: number;
+  finder?: "company" | "school";
 }
 
 /** A repeatable group of fields (roles, education, projects, contacts). Always shows at least one row. */
@@ -402,6 +404,9 @@ export function ListEditor<T extends object>({
               const value = String((row as Record<string, unknown>)[f.key] ?? "");
               return (
                 <div key={f.key} className={f.wide ? "sm:col-span-2" : undefined}>
+                  {f.finder ? (
+                    <FinderField id={id} kind={f.finder} label={f.label} value={value} placeholder={f.placeholder} onChange={(v) => set(i, f.key, v)} />
+                  ) : (
                   <FormField label={f.label} htmlFor={id}>
                     {f.area ? (
                       <Textarea id={id} rows={3} value={value} placeholder={f.placeholder} maxLength={f.max ?? 500} onChange={(e) => set(i, f.key, e.target.value)} />
@@ -409,6 +414,7 @@ export function ListEditor<T extends object>({
                       <Input id={id} type={f.type ?? "text"} value={value} placeholder={f.placeholder} maxLength={f.max ?? 150} onChange={(e) => set(i, f.key, e.target.value)} />
                     )}
                   </FormField>
+                  )}
                 </div>
               );
             })}

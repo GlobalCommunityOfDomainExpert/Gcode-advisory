@@ -15,7 +15,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!role) redirect("/sign-up");
 
   const loaded = await loadProfile({ session, role });
-  const photo = loaded?.profile.files.photo?.url;
+  const photo = (loaded?.profile.files.photo ?? loaded?.profile.files.logo)?.url;
 
   return (
     <AppFrame

@@ -23,9 +23,9 @@ export function ProfileSectionNav({ items, active, onSelect }: ProfileSectionNav
   return (
     <>
       {items.map((item, i) => {
-        const done = item.filled === item.total;
+        const done = item.total > 0 && item.filled === item.total;
         const current = i === active;
-        const pct = Math.round((item.filled / item.total) * 100);
+        const pct = item.total ? Math.round((item.filled / item.total) * 100) : 0;
         return (
           <button
             key={item.id}
@@ -43,7 +43,7 @@ export function ProfileSectionNav({ items, active, onSelect }: ProfileSectionNav
               <span className="flex items-center justify-between gap-2">
                 <span className={cn("truncate font-medium", current ? "text-primary" : "text-text-primary")}>{item.label}</span>
                 <span className={cn("text-small tabular-nums", done ? "text-success" : "text-text-secondary")}>
-                  {item.filled}/{item.total}
+                  {item.total ? `${item.filled}/${item.total}` : "Optional"}
                 </span>
               </span>
               <span className="bg-bg-light mt-1.5 block h-1 overflow-hidden rounded-full">

@@ -4,9 +4,6 @@ import type { Service } from "./types";
 /**
  * Which steps a profile has, what each one needs before it can be published, and how complete it is. The one place for
  * these rules: the editor shows them and the server enforces them. Only required items count.
- *
- * Replaces tabChecks (./config) and GCODE_PROFILE_API's recompute once the new fields are in the editor and database;
- * until then the running app still uses those two.
  */
 
 export type StepId =
@@ -67,11 +64,11 @@ export function stepsFor(category: Category, sub: string): Step[] {
 
 /** A step with no entry is fully optional. */
 const REQUIRED: Record<Category, Partial<Record<StepId, readonly string[]>>> = {
-  intern: { profile: ["currentTitle", "city", "college", "course", "skills", "lookingFor"] },
-  expert: { expertise: ["engagement", "domains", "currentTitle", "skills", "city", "years", "linkedin"], about: ["bio"] },
+  intern: { profile: ["currentTitle", "location", "college", "course", "skills", "lookingFor"] },
+  expert: { expertise: ["engagement", "domains", "currentTitle", "skills", "location", "years", "linkedin"], about: ["bio"] },
   startup: { company: ["bizName", "industry", "location"], pitch: ["pitch", "needs"], founder: ["stage"] },
   institute: { info: ["website", "location"], collab: ["collabInt"], programmes: ["programmes"] },
-  investor: { invinfo: ["invName", "invCity"], invfocus: ["invInd", "invStage", "invRange"] },
+  investor: { invinfo: ["invName", "location"], invfocus: ["invInd", "invStage", "invRange"] },
 };
 const OWNER_REQUIRED = ["pocName", "pocDesig", "pocEmail", "pocPhone", "pocAuth"];
 /** The organisation's name, asked on Basic info instead of the account holder's. */
@@ -144,5 +141,5 @@ export function progress(p: ProfileInput): Progress {
     needed += list.length;
     return { ...s, filled: ok, total: list.length };
   });
-  return { steps, pct: Math.floor((done / needed) * 100), missing, canPublish: missing.length === 0 };
+  return { steps, pct: needed === 0 ? 100 : Math.floor((done / needed) * 100), missing, canPublish: missing.length === 0 };
 }

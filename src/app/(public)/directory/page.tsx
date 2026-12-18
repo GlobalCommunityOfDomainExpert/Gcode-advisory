@@ -19,6 +19,9 @@ import { directoryHref, type DirectoryQuery } from "@/lib/booking/directory-quer
 import { DirectoryControls } from "./_components/directory-controls";
 import { ExpertCardView } from "./_components/expert-card";
 import { GuestHero, GuestJoin } from "./_components/guest-directory";
+import { MemberDirectory } from "./_components/member-directory";
+import { DirectoryTabs } from "./_components/directory-tabs";
+import { MEMBER_TABS } from "@/server/modules/members/members.types";
 
 export const metadata: Metadata = { title: "Directory" };
 
@@ -39,7 +42,7 @@ const clean = (raw: string | undefined, max: number) => (raw ?? "").replace(/[\u
 export default async function DirectoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ term?: string; domain?: string; location?: string; service?: string; price_min?: string; price_max?: string; bookable?: string; sort?: string; page?: string }>;
+  searchParams: Promise<{ term?: string; domain?: string; location?: string; service?: string; price_min?: string; price_max?: string; bookable?: string; sort?: string; page?: string; tab?: string; q?: string }>;
 }) {
   const session = await getSession();
   const guest = !session;
@@ -52,6 +55,17 @@ export default async function DirectoryPage({
   }
 
   const sp = await searchParams;
+  const tab = MEMBER_TABS.find((t) => t.key === sp.tab)?.key ?? "experts";
+  // signed-out visitors only ever see the masked experts list
+  if (session && tab !== "experts") {
+    return (
+      <>
+        <PageHeader eyebrow="Directory" title="Find your people" subtitle="Students, businesses, institutions and investors on GCODE." />
+        <DirectoryTabs active={tab} />
+        <MemberDirectory viewer={session.userId} tab={tab} term={clean(sp.q, 60)} page={Math.min(Math.max(Number(sp.page) || 0, 0), 500)} />
+      </>
+    );
+  }
   const query: DirectoryQuery = {
     term: clean(sp.term, 40),
     domain: clean(sp.domain, 100),
@@ -91,6 +105,7 @@ export default async function DirectoryPage({
       ) : (
         <PageHeader eyebrow="Directory" title="Find your people" subtitle="Learn from people who’ve done it. Book a 1:1 call with any expert who has an open service." />
       )}
+      {!guest && <DirectoryTabs active="experts" />}
       {!res.ok ? (
         <EmptyState icon={Users} title="We couldn’t load the directory" description="Please refresh the page in a moment." />
       ) : (
