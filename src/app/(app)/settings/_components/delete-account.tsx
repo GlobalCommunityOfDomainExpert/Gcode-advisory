@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/atoms";
 import { Banner, Modal } from "@/components/molecules";
 import { SettingGroup, ValueLine } from "@/components/domain";
+import { ApiError, v1Request } from "@/lib/api/client";
 import { withBase } from "@/lib/base-path";
 import type { DeletionPreview } from "@/server/modules/account/deletion";
 
@@ -19,12 +20,12 @@ export function DeleteAccount() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function call(init?: RequestInit) {
-    const res = await fetch(withBase("/api/account/delete"), { credentials: "same-origin", ...init });
-    const json = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(json?.error ?? "Something went wrong. Please try again.");
-    return json;
-  }
+  const message = (e: unknown) =>
+    e instanceof ApiError
+      ? e.code === "INTERNAL"
+        ? "Something went wrong. Your account was not deleted."
+        : e.message
+      : "Network problem. Check your connection and try again.";
 
   async function show() {
     setOpen(true);
@@ -32,9 +33,9 @@ export function DeleteAccount() {
     setTyped("");
     setError(null);
     try {
-      setPlan(await call());
+      setPlan(await v1Request<DeletionPreview>("/account/delete"));
     } catch (e) {
-      setError((e as Error).message);
+      setError(message(e));
     }
   }
 
@@ -42,10 +43,10 @@ export function DeleteAccount() {
     setBusy(true);
     setError(null);
     try {
-      await call({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm: typed }) });
+      await v1Request("/account/delete", { method: "POST", body: { confirm: typed } });
       window.location.assign(withBase("/"));
     } catch (e) {
-      setError((e as Error).message);
+      setError(message(e));
       setBusy(false);
     }
   }
