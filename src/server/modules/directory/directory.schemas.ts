@@ -1,3 +1,8 @@
+import { z } from "zod";
+import { USER_ID } from "../../../lib/user-id";
+
+// The API contract for the directory, the expert pages and the guest previews, shared with the browser (no server imports).
+
 export type {
   DirectoryFilters,
   DirectoryList,
@@ -57,3 +62,16 @@ export function parseDirectoryParams(q: URLSearchParams, guest = false): Directo
     limit: Math.min(Math.max(limit, 1), guest ? 12 : 50),
   };
 }
+
+/** The directory's query string as an object (route() hands it over that way); the same rules as parseDirectoryParams. */
+const queryObject = z.record(z.string(), z.string());
+export const directoryQuerySchema = queryObject.transform((q) => parseDirectoryParams(new URLSearchParams(q)));
+/** Signed-out visitors: three pages of twelve, no further. */
+export const guestDirectoryQuerySchema = queryObject.transform((q) => parseDirectoryParams(new URLSearchParams(q), true));
+
+/** A user id as the database writes it: a 1–40 digit number on Oracle, a uuid on Postgres. */
+export const expertIdParamsSchema = z.object({ id: z.string().regex(new RegExp(`^(?:${USER_ID})$`), "Expert not found") });
+/** A guest preview reference: 16 hex characters. */
+export const guestRefParamsSchema = z.object({ ref: z.string().regex(/^[0-9a-f]{16}$/, "Expert not found") });
+/** The /experts/<slug> address. */
+export const publicSlugParamsSchema = z.object({ slug: z.string().regex(/^[a-zA-Z0-9-]{1,60}$/, "Expert not found") });

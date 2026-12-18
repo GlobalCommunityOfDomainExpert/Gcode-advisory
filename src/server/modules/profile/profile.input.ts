@@ -1,10 +1,10 @@
-import { ServiceError } from "../../http/service-error";
+import { AppError } from "../../http/errors";
 
 // How GCODE_PROFILE_API read its JSON bodies, so the same input is accepted and refused with the same words.
 
 export type Body = Record<string, unknown>;
 
-export const bad = (message: string): ServiceError => new ServiceError(400, message);
+export const bad = (message: string): AppError => new AppError("BAD_REQUEST", message);
 
 export const isObject = (v: unknown): v is Body => typeof v === "object" && v !== null && !Array.isArray(v);
 

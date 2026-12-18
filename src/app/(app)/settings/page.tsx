@@ -8,6 +8,8 @@ import { Banner } from "@/components/molecules";
 import { SettingGroup, ValueLine, VisibilityTag } from "@/components/domain";
 import { backend } from "@/lib/server/backend";
 import { loadProfile } from "@/lib/server/profile";
+import { attempt } from "@/lib/server/attempt";
+import { profileService } from "@/server/modules/profile/profile.service";
 import { getSession } from "@/lib/server/session";
 import { sharedAuthPage } from "@/lib/server/env";
 import { ROLE_BY_NAME, ROLE_LABEL } from "@/lib/profile/types";
@@ -19,15 +21,6 @@ import { PasswordReset } from "./_components/password-reset";
 import { PayoutAccountSettings } from "./_components/payout-settings";
 
 export const metadata: Metadata = { title: "Account settings" };
-
-interface Account {
-  name: string;
-  email: string;
-  phoneLast4: string | null;
-  phoneVerified: boolean;
-  deactivated: boolean;
-  memberSince: string;
-}
 
 /** Same structure as the wireframe: Account, then Preferences, then the Danger zone. Only what we actually collect or do today. */
 const SECTIONS = [
@@ -55,7 +48,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const current = sections.find((s) => s.id === raw) ?? sections[0];
   const role = ROLE_BY_NAME[session.roleName];
   const [res, loaded, prefs, payoutAccount] = await Promise.all([
-    backend<Account>("/profiles/account", { token: session.token }),
+    attempt(() => profileService.account(session.userId), "settings"),
     role ? loadProfile({ session, role }) : null,
     current.id === "notifications" ? backend<NotificationPrefs>("/notifications/prefs", { token: session.token }) : null,
     current.id === "payouts" && isExpert ? backend<PayoutAccount>("/payouts/account", { token: session.token }) : null,
