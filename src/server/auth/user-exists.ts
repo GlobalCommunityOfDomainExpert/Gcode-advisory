@@ -6,5 +6,5 @@ export async function userExists(userId: string, source: DbSource = standalone):
   if (!isUserId(userId)) return false;
   const db = await source();
   // bound as text: Oracle reads it as NUMBER (no digits lost), Postgres as uuid
-  return (await db.queryOne("SELECT 1 AS found FROM gcode_users WHERE user_id = :userId", { userId })) !== null;
+  return (await db.queryOne("SELECT 1 AS found FROM gcode_users WHERE user_id = :userId AND email NOT LIKE '%@deleted.invalid'", { userId })) !== null;
 }

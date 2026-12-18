@@ -16,6 +16,8 @@ import type { NotificationPrefs } from "@/lib/notifications/types";
 import { notificationsService } from "@/server/modules/notifications/notifications.service";
 import { payoutService } from "@/server/modules/payout/payout.service";
 import { DangerZone } from "./_components/danger-zone";
+import { DeleteAccount } from "./_components/delete-account";
+import { isPostgres } from "@/server/db/dialect";
 import { NotificationSettings } from "./_components/notification-settings";
 import { PasswordReset } from "./_components/password-reset";
 import { PayoutAccountSettings } from "./_components/payout-settings";
@@ -27,7 +29,7 @@ const SECTIONS = [
   { id: "account", label: "Account", group: "Account", icon: UserRound, desc: "The details you signed up with, and how you sign in.", visibility: true },
   { id: "payouts", label: "Payouts", group: "Account", icon: Wallet, desc: "Where GCODE sends your earnings.", visibility: true, expertOnly: true },
   { id: "notifications", label: "Notifications", group: "Preferences", icon: Bell, desc: "Choose how we reach you about bookings and reminders.", visibility: true },
-  { id: "danger", label: "Danger zone", group: "Danger zone", icon: TriangleAlert, desc: "Pause your account. Nothing is deleted.", visibility: false },
+  { id: "danger", label: "Danger zone", group: "Danger zone", icon: TriangleAlert, desc: "Pause your account, or delete it for good.", visibility: false },
 ] as const satisfies readonly { id: string; label: string; group: string; icon: LucideIcon; desc: string; visibility: boolean; expertOnly?: boolean }[];
 type SectionId = (typeof SECTIONS)[number]["id"];
 const GROUPS = ["Account", "Preferences", "Danger zone"];
@@ -200,7 +202,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <Banner tone="danger">We couldn’t load your payout account. Please refresh the page in a moment.</Banner>
               ))}
 
-            {current.id === "danger" && <DangerZone deactivated={a.deactivated} />}
+            {current.id === "danger" && (
+              <>
+                <DangerZone deactivated={a.deactivated} />
+                {isPostgres() && <DeleteAccount />}
+              </>
+            )}
           </section>
         </div>
       </div>
