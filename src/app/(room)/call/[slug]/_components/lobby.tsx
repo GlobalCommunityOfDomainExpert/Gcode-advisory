@@ -10,7 +10,7 @@ import { useLocalMedia } from "@/lib/booking/use-local-media";
 import { mmss, useCallClock } from "@/lib/booking/use-call-clock";
 import { EndWarning, ExtendButton, ExtendedNote } from "./end-warning";
 import { VideoLobby } from "./video-lobby";
-import type { CallLink } from "@/lib/server/meeting";
+import type { CallLink } from "@/server/modules/meeting/meeting.schemas";
 
 const UNAVAILABLE: Record<string, string> = {
   not_configured: "Video calls aren’t switched on for this environment yet.",

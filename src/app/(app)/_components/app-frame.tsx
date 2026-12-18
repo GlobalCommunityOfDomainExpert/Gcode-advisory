@@ -22,7 +22,7 @@ import { AuthedShell, type NavLink } from "@/components/layout";
 import type { ProfileMenuUser } from "@/components/layout";
 import type { SidebarLink } from "@/components/layout";
 import { Banner } from "@/components/molecules";
-import { postAuth } from "@/lib/auth/client";
+import { signOut as endSession } from "@/lib/auth/client";
 import { timeAgo } from "@/lib/booking/time";
 import { useNotifications } from "@/lib/notifications/use-notifications";
 import type { NotifItem } from "@/components/layout";
@@ -101,7 +101,7 @@ export function AppFrame({
   async function logout() {
     if (leaving) return;
     setLeaving(true);
-    await postAuth("sign-out", {});
+    await endSession();
     router.replace("/sign-in");
     router.refresh();
   }
