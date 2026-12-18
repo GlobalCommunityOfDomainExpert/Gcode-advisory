@@ -1,6 +1,6 @@
 import { isPostgres } from "../../db/dialect";
 import { standalone, transaction, type DbSource } from "../../db/transaction";
-import { recompute } from "../profile/profile.recompute";
+import { recomputeShown } from "../profile/profile.recompute";
 import { idList } from "../slots/slots.repository";
 import type { DirectoryParams } from "./directory.schemas";
 
@@ -72,14 +72,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     async gate(userId: string | null): Promise<void> {
       const db = await source();
       if (isPostgres()) {
-        const one = userId === null ? "" : " AND user_id = :userId::numeric";
-        const { rows: live } = await db.query<{ user_id: string }>(
-          `SELECT CAST(user_id AS VARCHAR(40)) AS user_id FROM gcode_profiles WHERE published = 'Y'${one} LIMIT 500`,
-          userId === null ? {} : { userId },
-        );
-        await transaction(async (tx) => {
-          for (const p of live) await recompute(tx, p.user_id);
-        });
+        await transaction((tx) => recomputeShown(tx, userId));
         return;
       }
       await db.execute(
