@@ -12,7 +12,8 @@ import { getSession } from "@/lib/server/session";
 import { sharedAuthPage } from "@/lib/server/env";
 import { ROLE_BY_NAME, ROLE_LABEL } from "@/lib/profile/types";
 import type { NotificationPrefs } from "@/lib/notifications/types";
-import type { PayoutAccount } from "@/lib/booking/types";
+import { attempt } from "@/server/modules/booking/booking.service";
+import { payoutService } from "@/server/modules/payout/payout.service";
 import { DangerZone } from "./_components/danger-zone";
 import { NotificationSettings } from "./_components/notification-settings";
 import { PasswordReset } from "./_components/password-reset";
@@ -58,7 +59,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     backend<Account>("/profiles/account", { token: session.token }),
     role ? loadProfile({ session, role }) : null,
     current.id === "notifications" ? backend<NotificationPrefs>("/notifications/prefs", { token: session.token }) : null,
-    current.id === "payouts" && isExpert ? backend<PayoutAccount>("/payouts/account", { token: session.token }) : null,
+    current.id === "payouts" && isExpert ? attempt(payoutService.account(session.userId)) : null,
   ]);
 
   if (!res.ok) {
