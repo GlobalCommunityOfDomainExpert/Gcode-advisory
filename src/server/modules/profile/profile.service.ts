@@ -5,7 +5,6 @@ import { ROLE_BY_NAME, type FileKind, type ProfileRole, type SectionId } from ".
 import { photoStorageOn, uploadProfilePhoto } from "../../../lib/server/photo-storage";
 import { AppError } from "../../http/errors";
 import { MIME, safeName, sniff } from "./profile.files";
-import { profilePostgres } from "./profile.postgres";
 import { createProfileRepository, type ProfileRepository } from "./profile.repository";
 import { FILE_RULES, type Account, type DeactivateResult, type ProfileView, type SkillMatches } from "./profile.schemas";
 
@@ -149,17 +148,4 @@ export function createProfileService(repo: ProfileRepository = createProfileRepo
   };
 }
 
-/**
- * The legacy names src/server/http/ported.ts still calls (Postgres only, and no caller reaches them any more). They go when
- * Phase 3 removes ported.ts; nothing new should use them.
- */
-const legacy = {
-  me: profilePostgres.me,
-  save: profilePostgres.save,
-  saveFile: profilePostgres.saveFile,
-  publish: profilePostgres.publish,
-  setActive: profilePostgres.setActive,
-  skills: profilePostgres.skills,
-};
-
-export const profileService = { ...createProfileService(), ...legacy };
+export const profileService = createProfileService();

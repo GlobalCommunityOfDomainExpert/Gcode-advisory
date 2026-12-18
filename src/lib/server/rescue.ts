@@ -1,4 +1,5 @@
-import { attempt, bookingService } from "@/server/modules/booking/booking.service";
+import { attempt } from "@/lib/server/attempt";
+import { bookingService } from "@/server/modules/booking/booking.service";
 import type { BookingView, RescueExpert } from "@/lib/booking/types";
 
 export interface RescueOffer {
@@ -15,10 +16,10 @@ export interface RescueOffer {
  * `userId` is the session's user.
  */
 export async function findRescueOffer(userId: string, expertId: string): Promise<RescueOffer | null> {
-  const mine = await attempt(bookingService.list(userId, { tab: "upcoming", skip: 0, len: 20 }));
+  const mine = await attempt(() => bookingService.list(userId, { tab: "upcoming", skip: 0, len: 20 }));
   const booking = mine.ok ? mine.data.items.find((b) => b.role === "requester" && b.actions.includes("rescue")) : undefined;
   if (!booking) return null;
-  const opts = await attempt(bookingService.rescueOptions(userId, String(booking.id)));
+  const opts = await attempt(() => bookingService.rescueOptions(userId, String(booking.id)));
   if (!opts.ok) return null;
   const o = opts.data;
   const offer: { serviceId: number; slots: string[] } | RescueExpert | undefined = o.sameExpert?.expertId === expertId ? o.sameExpert : o.others.find((x) => x.expertId === expertId);

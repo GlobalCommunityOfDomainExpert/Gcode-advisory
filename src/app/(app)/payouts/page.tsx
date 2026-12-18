@@ -9,7 +9,7 @@ import { Banner, EmptyState } from "@/components/molecules";
 import { fmtDay, rupees as price } from "@/lib/booking/time";
 import { getSession } from "@/lib/server/session";
 import type { EarningStatus, PayoutStatus } from "@/lib/booking/types";
-import { attempt } from "@/server/modules/booking/booking.service";
+import { attempt } from "@/lib/server/attempt";
 import { payoutService } from "@/server/modules/payout/payout.service";
 
 export const metadata: Metadata = { title: "Payouts" };
@@ -70,8 +70,8 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const filter = FILTERS.some(([k]) => k === rawFilter) ? (rawFilter as string) : "all";
 
   const [earn, acct] = await Promise.all([
-    attempt(payoutService.earnings(session.userId)),
-    attempt(payoutService.account(session.userId)),
+    attempt(() => payoutService.earnings(session.userId)),
+    attempt(() => payoutService.account(session.userId)),
   ]);
 
   if (!earn.ok || !acct.ok) {

@@ -11,10 +11,10 @@ const found = (method: string, path: string) => BOOKING_ROUTES.find((r) => r.met
 
 describe("booking routes", () => {
   it("reads fixed paths before ids", () => {
-    expect(found("GET", "/bookings/me")).toBe("^\\/bookings\\/me$");
+    expect(found("GET", "/bookings/reviews")).toBe("^\\/bookings\\/reviews$");
     expect(found("GET", "/payments/refunds/pending")).toBe("^\\/payments\\/refunds\\/pending$");
-    expect(found("GET", "/bookings/12")).toBe("^\\/bookings\\/([^/]+)$");
-    expect(found("DELETE", "/bookings/12")).toBeUndefined();
+    expect(found("POST", "/payouts/12/report")).toBe("^\\/payouts\\/([^/]+)\\/report$");
+    expect(found("DELETE", "/payouts/12/report")).toBeUndefined();
   });
 
   it("treats a malformed id as not found", () => {

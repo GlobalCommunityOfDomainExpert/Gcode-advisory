@@ -7,7 +7,8 @@ import { Badge } from "@/components/atoms";
 import { Banner, EmptyState } from "@/components/molecules";
 import { fmtDay, fmtTime, rupees } from "@/lib/booking/time";
 import { getSession } from "@/lib/server/session";
-import { attempt, bookingService } from "@/server/modules/booking/booking.service";
+import { attempt } from "@/lib/server/attempt";
+import { bookingService } from "@/server/modules/booking/booking.service";
 import { PrintButton } from "./print-button";
 
 export const metadata: Metadata = { title: "Receipt" };
@@ -40,7 +41,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   if (!/^\d{1,18}$/.test(id)) notFound();
 
-  const res = await attempt(bookingService.receipt(session.userId, id));
+  const res = await attempt(() => bookingService.receipt(session.userId, id));
   if (!res.ok) {
     if (res.status === 404) notFound();
     return <EmptyState icon={ReceiptIcon} title="We couldn’t load this receipt" description="Please refresh the page in a moment." />;

@@ -10,7 +10,8 @@ import { dateColumn, fmtDay, fmtTime, rupees } from "@/lib/booking/time";
 import { statusText, STATUS_TONE } from "@/lib/booking/status";
 import type { BookingView } from "@/lib/booking/types";
 import { ROLE_BY_NAME } from "@/lib/profile/types";
-import { attempt, bookingService } from "@/server/modules/booking/booking.service";
+import { attempt } from "@/lib/server/attempt";
+import { bookingService } from "@/server/modules/booking/booking.service";
 import { payoutService } from "@/server/modules/payout/payout.service";
 import { loadProfile } from "@/lib/server/profile";
 import { getSession } from "@/lib/server/session";
@@ -198,8 +199,8 @@ export default async function DashboardPage() {
 
   const [profile, upcoming, earnings] = await Promise.all([
     loadProfile({ session, role }),
-    attempt(bookingService.list(session.userId, { tab: "upcoming", len: 100 })),
-    isExpert ? attempt(payoutService.earnings(session.userId)) : Promise.resolve(null),
+    attempt(() => bookingService.list(session.userId, { tab: "upcoming", len: 100 })),
+    isExpert ? attempt(() => payoutService.earnings(session.userId)) : Promise.resolve(null),
   ]);
   if (!profile) return <EmptyState icon={LayoutDashboard} title="We couldn’t load your dashboard" description="Please refresh the page in a moment." />;
 

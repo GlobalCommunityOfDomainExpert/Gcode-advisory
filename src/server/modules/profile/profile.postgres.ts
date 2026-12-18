@@ -8,8 +8,7 @@ import { publicSlug as slugOf } from "./public-slug";
 import { ensureProfile, recompute, roleOf, type ProfileRoleKey } from "./profile.recompute";
 
 // GCODE_PROFILE_API in TypeScript, Postgres only (on Oracle, profile.repository.ts calls the package itself). Every call is
-// one transaction, as every PL/SQL block was: a refusal leaves nothing half-saved. Only profile.repository.ts (and, until
-// Phase 3 removes it, src/server/http/ported.ts) uses this file.
+// one transaction, as every PL/SQL block was: a refusal leaves nothing half-saved. Only profile.repository.ts uses this file.
 
 const SECTIONS: Record<ProfileRoleKey, string[]> = {
   expert: ["basic", "expertise", "journey", "about", "services"],

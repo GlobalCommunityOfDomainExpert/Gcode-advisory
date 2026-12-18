@@ -161,19 +161,3 @@ export const bookingService = {
     return unwrap(await runAsUser<BookingView>(userId, (tx) => rescue.refundNow(tx, toId(id), userId), { method: POST, path: `/bookings/${id}/rescue/refund`, body: {} }));
   },
 };
-
-export type Attempt<T> = { ok: true; data: T } | { ok: false; status: number };
-
-/**
- * For server components, which show their own empty states: the data, or the refusal's status. Anything that is not a
- * refusal is logged here, as route() would.
- */
-export async function attempt<T>(work: Promise<T>): Promise<Attempt<T>> {
-  try {
-    return { ok: true, data: await work };
-  } catch (err) {
-    if (err instanceof AppError) return { ok: false, status: err.status };
-    console.error("[booking]", (err as Error).message);
-    return { ok: false, status: 500 };
-  }
-}
