@@ -1,10 +1,9 @@
 import type { NextConfig } from "next";
 import { BASE_PATH } from "./src/lib/base-path";
 
-// The video call runs in an iframe from the video service (Zoho Meeting, whichever data centre the account is on): the browser only
-// hands the camera, microphone and screen share to a frame the page names here.
-// VideoSDK's Prebuilt room (embed.videosdk.live) is allowed the same way.
-const VIDEO_HOSTS = ["com", "in", "eu", "com.au", "jp", "sa"].map((d) => `"https://meeting.zoho.${d}"`).concat('"https://meeting.zohocloud.ca"', '"https://embed.videosdk.live"').join(" ");
+// The video call runs in an iframe from VideoSDK's Prebuilt room: the browser only hands the camera, microphone and screen share
+// to a frame the page names here.
+const VIDEO_HOSTS = '"https://embed.videosdk.live"';
 const allowVideo = (name: string) => `${name}=(self ${VIDEO_HOSTS})`;
 
 const frameHeader = (value: string) => ({ key: "X-Frame-Options", value });
