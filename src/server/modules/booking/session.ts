@@ -1,9 +1,10 @@
 import {
   checkServerKey, conflict, count, DAY, EARLY_MIN, findBooking, forbidden, invalid, iso, isParty, LATE_MIN, length, lockParty, MINUTE, missing,
-  num, RATE_WINDOW_DAYS, setting, text, trim, type Body, type Booking, type Tx,
+  num, RATE_WINDOW_DAYS, text, trim, type Body, type Booking, type Tx,
 } from "./core";
 import { requestRefund } from "./money";
 import { notify } from "./notify";
+import { setting } from "../../settings";
 
 // The call and what follows it: GCODE_MEETING_API, GCODE_EXTEND_API and GCODE_FEEDBACK_API.
 
@@ -11,7 +12,7 @@ const STEP_MIN = 15;
 const MAX_EXTEND_MIN = 30;
 const REPORT_GRACE_MIN = 10;
 
-const provider = async (db: Tx) => ((await setting(db, "MEETING_PROVIDER"))?.toUpperCase() === "ZOHO" ? "ZOHO" : "LOCAL");
+const provider = () => (setting("MEETING_PROVIDER")?.toUpperCase() === "ZOHO" ? "ZOHO" : "LOCAL");
 
 async function bySlug(db: Tx, slug: string): Promise<number> {
   const row = await db.queryOne<{ id: number }>("SELECT id FROM gcode_bookings WHERE call_slug = :slug", { slug: slug.toLowerCase() });
@@ -27,10 +28,10 @@ export async function join(db: Tx, slug: string, viewer: string) {
   const closes = new Date(b.end_at.getTime() + LATE_MIN * MINUTE);
   const now = Date.now();
   const state = b.status === "COMPLETED" || now > closes.getTime() ? "ENDED" : now < opens.getTime() ? "EARLY" : "OPEN";
-  const other = await db.queryOne<{ full_name: string }>("SELECT full_name FROM gcode_users WHERE user_id = :userId::numeric", {
+  const other = await db.queryOne<{ full_name: string }>("SELECT full_name FROM gcode_users WHERE user_id = :userId", {
     userId: b.expert_id === viewer ? b.requester_id : b.expert_id,
   });
-  const mode = await provider(db);
+  const mode = provider();
   const o: Record<string, unknown> = {
     bookingId: b.id,
     slug: b.call_slug,
@@ -47,7 +48,7 @@ export async function join(db: Tx, slug: string, viewer: string) {
   };
   if (state !== "OPEN") return o;
   await db.execute(
-    `INSERT INTO gcode_booking_joins (booking_id, user_id) VALUES (:id, :userId::numeric)
+    `INSERT INTO gcode_booking_joins (booking_id, user_id) VALUES (:id, :userId)
      ON CONFLICT (booking_id, user_id) DO UPDATE SET last_at = now(), joins = gcode_booking_joins.joins + 1`,
     { id: b.id, userId: viewer },
   );
@@ -135,7 +136,7 @@ async function blocked(db: Tx, b: Booking, newEnd: Date): Promise<boolean> {
     (await count(
       db,
       `SELECT COUNT(*) AS n FROM gcode_bookings
-        WHERE expert_id = :expert::numeric AND id <> :id AND status IN ('PENDING', 'SCHEDULED') AND end_at > :end AND start_at < :limit`,
+        WHERE expert_id = :expert AND id <> :id AND status IN ('PENDING', 'SCHEDULED') AND end_at > :end AND start_at < :limit`,
       { expert: b.expert_id, id: b.id, end: b.end_at, limit: new Date(newEnd.getTime() + buffer * MINUTE) },
     )) > 0
   );
@@ -191,7 +192,7 @@ export async function rate(db: Tx, bookingId: number, userId: string, body: Body
   if (stars === null || !Number.isInteger(stars) || stars < 1 || stars > 5) throw invalid("Choose 1 to 5 stars");
   if (length(comment) > 500) throw invalid("The comment can be up to 500 characters");
   const row = await db.queryOne<{ created_at: Date }>(
-    `INSERT INTO gcode_ratings (booking_id, rater_id, ratee_id, stars, comment_text) VALUES (:id, :rater::numeric, :ratee::numeric, :stars, :comment)
+    `INSERT INTO gcode_ratings (booking_id, rater_id, ratee_id, stars, comment_text) VALUES (:id, :rater, :ratee, :stars, :comment)
      ON CONFLICT DO NOTHING RETURNING created_at`,
     { id: b.id, rater: userId, ratee: userId === b.requester_id ? b.expert_id : b.requester_id, stars, comment },
   );
@@ -216,7 +217,7 @@ export async function report(db: Tx, bookingId: number, userId: string, body: Bo
     }
   } else throw conflict("Only a session that has started or finished can be reported");
   const row = await db.queryOne<{ id: number; created_at: Date }>(
-    "INSERT INTO gcode_reports (booking_id, reporter_id, type, note) VALUES (:id, :userId::numeric, :type, :note) ON CONFLICT DO NOTHING RETURNING id, created_at",
+    "INSERT INTO gcode_reports (booking_id, reporter_id, type, note) VALUES (:id, :userId, :type, :note) ON CONFLICT DO NOTHING RETURNING id, created_at",
     { id: b.id, userId, type, note },
   );
   if (!row) throw conflict("You have already reported this session");

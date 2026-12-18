@@ -63,7 +63,7 @@ export function createDirectoryService(
       hasMore: found.length > f.limit,
       total: found[0]?.tot ?? 0,
       bookable: found[0]?.nbook ?? 0,
-      paymentsEnabled: await repo.paymentsEnabled(),
+      paymentsEnabled: repo.paymentsEnabled(),
     };
   }
 
@@ -89,7 +89,7 @@ export function createDirectoryService(
         nextSlotAt: next === null ? null : isoSeconds(next),
       };
     });
-    return { ...card, services, paymentsEnabled: await repo.paymentsEnabled() };
+    return { ...card, services, paymentsEnabled: repo.paymentsEnabled() };
   }
 
   /** The page anyone can open: /experts/<slug>. */
@@ -137,7 +137,7 @@ export function createDirectoryService(
         locations: f.locations,
         services: f.services,
         maxPriceMinor: f.maxPriceMinor,
-        paymentsEnabled: await repo.paymentsEnabled(),
+        paymentsEnabled: repo.paymentsEnabled(),
       };
     },
 

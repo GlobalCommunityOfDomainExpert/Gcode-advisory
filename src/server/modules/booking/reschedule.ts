@@ -64,7 +64,7 @@ export async function propose(db: Tx, bookingId: number, userId: string, read: (
   if (!start || !(await slotIsFree(db, b, start))) throw conflict("That time is no longer available");
   const row = await db.queryOne<{ id: number }>(
     `INSERT INTO gcode_booking_reschedules (booking_id, proposed_by, original_start, proposed_start, proposed_end, reason, reason_note)
-     VALUES (:id, :userId::numeric, :original, :start, :end, :reason, :note) ON CONFLICT DO NOTHING RETURNING id`,
+     VALUES (:id, :userId, :original, :start, :end, :reason, :note) ON CONFLICT DO NOTHING RETURNING id`,
     { id: b.id, userId, original: b.start_at, start, end: new Date(start.getTime() + b.duration_min * MINUTE), reason, note },
   );
   if (!row) throw conflict("A new time is already waiting for an answer for this session");

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
-  ANSWER_HOURS, checkServerKey, conflict, count, DAY, findBooking, HOLD_DAYS, HOUR, invalid, iso, isParty, MINUTE, missing, setting,
+  ANSWER_HOURS, checkServerKey, conflict, count, DAY, findBooking, HOLD_DAYS, HOUR, invalid, iso, isParty, MINUTE, missing,
   type Body, type Booking, type Tx, num, text,
 } from "./core";
 import { notify } from "./notify";
 import { getBooking } from "./view";
+import { setting } from "../../settings";
 
 // Money: GCODE_BOOKING_PAYMENTS_API and MARK_PAID of GCODE_BOOKING_API. Nothing here calls a gateway; the Next
 // server does (src/lib/server/payments.ts) and reports back. GCODE_LEDGER is append-only and each entry lands once.
@@ -40,8 +41,8 @@ const PAYMENT = `SELECT id, booking_id, gateway, gateway_order_id, payment_sessi
 const payment = (db: Tx, where: string, binds: Record<string, string | number>) =>
   db.queryOne<Payment & Record<string, unknown>>(`${PAYMENT} WHERE ${where}`, binds);
 
-async function gatewayMode(db: Tx): Promise<"STUB" | "CASHFREE" | "NONE"> {
-  const v = (await setting(db, "PAYMENT_GATEWAY"))?.trim().toUpperCase();
+function gatewayMode(): "STUB" | "CASHFREE" | "NONE" {
+  const v = setting("PAYMENT_GATEWAY")?.toUpperCase();
   return v === "STUB" || v === "CASHFREE" ? v : "NONE";
 }
 
@@ -62,7 +63,7 @@ const awaitingPayment = (b: Booking) => b.status === "PENDING_PAYMENT" && b.expi
 async function intent(db: Tx, b: Booking) {
   const earlier = await count(db, "SELECT COUNT(*) AS n FROM gcode_booking_payments WHERE booking_id = :id", { id: b.id });
   const u = await db.queryOne<{ full_name: string; email: string; phone: string | null }>(
-    "SELECT full_name, email, phone FROM gcode_users WHERE user_id = :userId::numeric",
+    "SELECT full_name, email, phone FROM gcode_users WHERE user_id = :userId",
     { userId: b.requester_id },
   );
   const digits = (u?.phone ?? "").replace(/[^0-9]/g, "");
@@ -92,7 +93,7 @@ export async function createOrder(db: Tx, bookingId: number, userId: string) {
   const b = await findBooking(db, bookingId, true);
   if (!b || b.requester_id !== userId) throw missing();
   if (!awaitingPayment(b)) throw conflict("This booking is not waiting for payment");
-  const mode = await gatewayMode(db);
+  const mode = gatewayMode();
   if (mode === "NONE") throw conflict("Payments are not available yet");
   const open = await payment(db, "booking_id = :id AND status = 'CREATED' AND gateway = :mode", { id: b.id, mode });
   if (open) return orderJson(open);
@@ -107,7 +108,7 @@ export async function recordOrder(db: Tx, serverKey: string | undefined, body: B
   const bookingText = text(body, "bookingId");
   const orderId = text(body, "orderId");
   const sessionId = text(body, "sessionId");
-  if ((await gatewayMode(db)) !== "CASHFREE") throw conflict("Cashfree is not switched on");
+  if (gatewayMode() !== "CASHFREE") throw conflict("Cashfree is not switched on");
   if (!orderId || !bookingText || !/^[0-9]{1,15}$/.test(bookingText) || !new RegExp(`^GCB${bookingText}N[0-9]{1,3}$`).test(orderId)) {
     throw invalid("Bad order id");
   }
@@ -137,7 +138,7 @@ async function markPaid(db: Tx, bookingId: number): Promise<void> {
 
 async function ledger(db: Tx, bookingId: number, userId: string | null, type: string, amount: number): Promise<void> {
   await db.execute(
-    "INSERT INTO gcode_ledger (booking_id, user_id, type, amount_minor) VALUES (:bookingId, :userId::numeric, :type, :amount) ON CONFLICT DO NOTHING",
+    "INSERT INTO gcode_ledger (booking_id, user_id, type, amount_minor) VALUES (:bookingId, :userId, :type, :amount) ON CONFLICT DO NOTHING",
     { bookingId, userId, type, amount },
   );
 }
@@ -184,7 +185,7 @@ async function settleFailed(db: Tx, orderId: string, reason: string): Promise<vo
 
 export async function stubConfirm(db: Tx, orderId: string, userId: string, outcome: string | null) {
   const out = outcome?.trim().toUpperCase();
-  if ((await gatewayMode(db)) !== "STUB") throw conflict("The test gateway is switched off");
+  if (gatewayMode() !== "STUB") throw conflict("The test gateway is switched off");
   if (out !== undefined && out !== "SUCCESS" && out !== "FAILURE") throw invalid("outcome must be SUCCESS or FAILURE");
   const row = await db.queryOne<{ booking_id: number; requester: string }>(
     `SELECT pa.booking_id, b.requester_id::text AS requester FROM gcode_booking_payments pa JOIN gcode_bookings b ON b.id = pa.booking_id
@@ -334,7 +335,7 @@ export async function receipt(db: Tx, bookingId: number, viewer: string) {
   const p = await payment(db, "booking_id = :id AND status = 'PAID'", { id: b.id });
   if (!p) throw missing("There is no payment for this booking");
   const { rows: names } = await db.query<{ id: string; name: string }>(
-    "SELECT user_id::text AS id, full_name AS name FROM gcode_users WHERE user_id IN (:rq::numeric, :ex::numeric)",
+    "SELECT user_id::text AS id, full_name AS name FROM gcode_users WHERE user_id IN (:rq, :ex)",
     { rq: b.requester_id, ex: b.expert_id },
   );
   const nameOf = (id: string) => names.find((n) => n.id === id)?.name;

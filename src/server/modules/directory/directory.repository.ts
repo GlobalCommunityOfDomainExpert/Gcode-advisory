@@ -1,4 +1,6 @@
 import { isPostgres } from "../../db/dialect";
+import { canTakePaidSql, paymentsEnabled } from "../../settings";
+import { publicSlug } from "../profile/public-slug";
 import { standalone, transaction, type DbSource } from "../../db/transaction";
 import { recomputeShown } from "../profile/profile.recompute";
 import { idList } from "../slots/slots.repository";
@@ -12,11 +14,11 @@ const LISTED = `FROM gcode_profiles p
   JOIN gcode_users u ON u.user_id = p.user_id
   JOIN gcode_roles ro ON ro.role_id = u.role_id AND ro.role_name = 'EXPERT'`;
 const ON_SHOW = `p.published = 'Y' AND p.completeness = 100`;
-/** A service with a price the expert can actually take. */
-const PAYABLE = `sv.rate_minor IS NOT NULL AND (sv.rate_minor = 0 OR gcode_can_take_paid(sv.user_id) = 1)`;
+/** A service with a price the expert can actually take. Read per query: PAYMENTS_ENABLED comes from the environment. */
+const payable = () => `sv.rate_minor IS NOT NULL AND (sv.rate_minor = 0 OR ${canTakePaidSql("sv.user_id")})`;
 
-const BOOKABLE = `CASE WHEN p.engagement = 'PROVIDER' AND EXISTS (
-    SELECT 1 FROM gcode_services sv WHERE sv.user_id = u.user_id AND ${PAYABLE}
+const bookable = () => `CASE WHEN p.engagement = 'PROVIDER' AND EXISTS (
+    SELECT 1 FROM gcode_services sv WHERE sv.user_id = u.user_id AND ${payable()}
        AND EXISTS (SELECT 1 FROM gcode_service_availability a WHERE a.service_id = sv.id)) THEN 1 ELSE 0 END`;
 
 const PERSON = `CAST(u.user_id AS VARCHAR(40)) AS user_id, u.full_name, u.profile_photo_url, u.location, u.short_bio, p.headline, p.engagement, p.public_slug`;
@@ -78,7 +80,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
       await db.execute(
         `BEGIN
            FOR r IN (SELECT user_id FROM gcode_profiles
-                      WHERE published = 'Y' AND (:userId IS NULL OR user_id = TO_NUMBER(:userId))
+                      WHERE published = 'Y' AND (:userId IS NULL OR user_id = :userId)
                       FETCH FIRST 500 ROWS ONLY) LOOP
              gcode_profile_api.recompute(r.user_id);
            END LOOP;
@@ -88,9 +90,8 @@ export function createDirectoryRepository(source: DbSource = standalone) {
       );
     },
 
-    async paymentsEnabled(): Promise<boolean> {
-      const [row] = await rows<{ on_flag: number }>(`SELECT gcode_payments_enabled() AS on_flag FROM dual`);
-      return row?.on_flag === 1;
+    paymentsEnabled(): boolean {
+      return paymentsEnabled();
     },
 
     /** One page of the directory (one row more than asked, to know whether there is another), with the totals. */
@@ -99,7 +100,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
       return rows<PersonRow & { tot: number; nbook: number }>(
         `SELECT x.*, COUNT(*) OVER () AS tot, COALESCE(SUM(x.bk) OVER (), 0) AS nbook
            FROM (
-             SELECT ${PERSON}, u.user_id AS id_num, ${BOOKABLE} AS bk,
+             SELECT ${PERSON}, u.user_id AS id_num, ${bookable()} AS bk,
                     (SELECT MAX(rt.rating_avg) FROM v_gcode_user_rating rt WHERE rt.user_id = u.user_id) AS rate_avg,
                     (SELECT MIN(sv.rate_minor) FROM gcode_services sv WHERE sv.user_id = u.user_id AND sv.rate_minor IS NOT NULL) AS price_from
                ${LISTED}
@@ -116,7 +117,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
                 AND (CAST(:loc AS VARCHAR(400)) IS NULL OR LOWER(u.location) = :loc)
                 AND ((CAST(:svc AS VARCHAR(400)) IS NULL AND CAST(:pmin AS NUMERIC) IS NULL AND CAST(:pmax AS NUMERIC) IS NULL)
                   OR EXISTS (SELECT 1 FROM gcode_services sv LEFT JOIN gcode_service_types st ON st.id = sv.service_type_id
-                              WHERE sv.user_id = u.user_id AND ${PAYABLE}
+                              WHERE sv.user_id = u.user_id AND ${payable()}
                                 AND (CAST(:svc AS VARCHAR(400)) IS NULL OR LOWER(st.name) = :svc)
                                 AND (CAST(:pmin AS NUMERIC) IS NULL OR sv.rate_minor >= :pmin)
                                 AND (CAST(:pmax AS NUMERIC) IS NULL OR sv.rate_minor <= :pmax)))
@@ -135,7 +136,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     },
 
     async person(userId: string): Promise<PersonRow | null> {
-      const [row] = await rows<PersonRow>(`SELECT ${PERSON} ${LISTED} WHERE p.user_id = TO_NUMBER(:userId) AND ${ON_SHOW}`, { userId });
+      const [row] = await rows<PersonRow>(`SELECT ${PERSON} ${LISTED} WHERE p.user_id = :userId AND ${ON_SHOW}`, { userId });
       return row ?? null;
     },
 
@@ -148,17 +149,14 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     },
 
     async pitch(userId: string): Promise<string | null> {
-      const [row] = await rows<{ pitch: string | null }>(`SELECT pitch FROM gcode_profiles WHERE user_id = TO_NUMBER(:userId)`, { userId });
+      const [row] = await rows<{ pitch: string | null }>(`SELECT pitch FROM gcode_profiles WHERE user_id = :userId`, { userId });
       return row?.pitch ?? null;
     },
 
     async slugFor(userId: string): Promise<string | null> {
       const db = await source();
-      if (isPostgres()) {
-        const [row] = await rows<{ slug: string | null }>(`SELECT gcode_public_slug(TO_NUMBER(:userId)) AS slug`, { userId });
-        return row?.slug ?? null;
-      }
-      const out = await db.call<{ slug: string | null }>(`BEGIN :slug := gcode_public_slug(TO_NUMBER(:userId)); COMMIT; END;`, {
+      if (isPostgres()) return publicSlug(db, userId);
+      const out = await db.call<{ slug: string | null }>(`BEGIN :slug := gcode_public_slug(:userId); COMMIT; END;`, {
         userId,
         slug: { out: "string" },
       });
@@ -225,13 +223,13 @@ export function createDirectoryRepository(source: DbSource = standalone) {
            JOIN gcode_profiles p ON p.user_id = sv.user_id AND ${ON_SHOW}
            JOIN gcode_users u ON u.user_id = sv.user_id
            JOIN gcode_roles ro ON ro.role_id = u.role_id AND ro.role_name = 'EXPERT'
-          WHERE ${PAYABLE}
+          WHERE ${payable()}
           GROUP BY st.name ORDER BY st.name FETCH FIRST 100 ROWS ONLY`,
       );
       const [max] = await rows<{ max_price: number }>(
         `SELECT COALESCE(MAX(sv.rate_minor), 0) AS max_price
            FROM gcode_services sv JOIN gcode_profiles p ON p.user_id = sv.user_id AND ${ON_SHOW}
-          WHERE ${PAYABLE}`,
+          WHERE ${payable()}`,
       );
       return { domains, locations, services, maxPriceMinor: max?.max_price ?? 0 };
     },
@@ -240,7 +238,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     career(userId: string) {
       return rows<CareerRow>(
         `SELECT id, title, organisation, period_text, description FROM gcode_profile_career
-          WHERE user_id = TO_NUMBER(:userId) AND title IS NOT NULL ORDER BY sort_order, id`,
+          WHERE user_id = :userId AND title IS NOT NULL ORDER BY sort_order, id`,
         { userId },
       );
     },
@@ -248,7 +246,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     education(userId: string) {
       return rows<EducationRow>(
         `SELECT institution, degree, period_text FROM gcode_profile_education
-          WHERE user_id = TO_NUMBER(:userId) AND institution IS NOT NULL ORDER BY sort_order, id`,
+          WHERE user_id = :userId AND institution IS NOT NULL ORDER BY sort_order, id`,
         { userId },
       );
     },
@@ -256,11 +254,11 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     /** The latest ratings the expert received on their own sessions. */
     reviews(userId: string) {
       return rows<ReviewRow>(
-        `SELECT g.stars, g.comment_text, u.full_name, TO_CHAR(SYS_EXTRACT_UTC(g.created_at), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at
+        `SELECT g.stars, g.comment_text, u.full_name, TO_CHAR(${isPostgres() ? "g.created_at AT TIME ZONE 'utc'" : "SYS_EXTRACT_UTC(g.created_at)"}, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at
            FROM gcode_ratings g
            JOIN gcode_bookings bk ON bk.id = g.booking_id AND bk.expert_id = g.ratee_id
            JOIN gcode_users u ON u.user_id = g.rater_id
-          WHERE g.ratee_id = TO_NUMBER(:userId)
+          WHERE g.ratee_id = :userId
           ORDER BY g.created_at DESC, g.id DESC FETCH FIRST 10 ROWS ONLY`,
         { userId },
       );

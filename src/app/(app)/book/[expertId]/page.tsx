@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/atoms";
 import { EmptyState } from "@/components/molecules";
 import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
+import { isUserId } from "@/lib/user-id";
 import { findRescueOffer } from "@/lib/server/rescue";
 import type { ExpertPage } from "@/lib/booking/types";
 import { BookingFlow } from "./_components/booking-flow";
@@ -18,7 +19,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
   if (!session) redirect("/sign-in");
 
   const { expertId } = await params;
-  if (!/^\d{1,40}$/.test(expertId)) notFound();
+  if (!isUserId(expertId)) notFound();
 
   const res = await backend<ExpertPage>(`/directory/experts/${expertId}`, { token: session.token });
   if (!res.ok) {

@@ -27,7 +27,7 @@ async function related(db: Tx, ids: number[], viewer: string) {
     refunds: await children(db, (l) => `SELECT booking_id, status, amount_minor, due_by FROM gcode_refunds WHERE booking_id IN (${l}) ORDER BY id`, ids),
     paid: await children(db, (l) => `SELECT booking_id FROM gcode_booking_payments WHERE booking_id IN (${l}) AND status = 'PAID'`, ids),
     ratings: await children(db, (l) => `SELECT booking_id, rater_id::text AS rater_id, stars, comment_text, created_at FROM gcode_ratings WHERE booking_id IN (${l}) ORDER BY id`, ids),
-    reports: await children(db, (l) => `SELECT booking_id, type, status, resolution_note, created_at FROM gcode_reports WHERE booking_id IN (${l}) AND reporter_id = :viewer::numeric`, ids, { viewer }),
+    reports: await children(db, (l) => `SELECT booking_id, type, status, resolution_note, created_at FROM gcode_reports WHERE booking_id IN (${l}) AND reporter_id = :viewer`, ids, { viewer }),
     proposals: await children(db, (l) => `SELECT m.booking_id, m.id, m.proposed_by::text AS proposed_by, m.proposed_start, m.proposed_end, m.reason, m.reason_note, m.created_at, rs.label AS reason_label
        FROM gcode_booking_reschedules m LEFT JOIN gcode_booking_reasons rs ON rs.code = m.reason
       WHERE m.booking_id IN (${l}) AND m.status = 'PROPOSED'`, ids),
@@ -146,7 +146,7 @@ export async function getBooking(db: Tx, id: number, viewer: string) {
   return toObject(row, viewer, await related(db, [row.id], viewer), Date.now());
 }
 
-const OPEN_RESCUE = `EXISTS (SELECT 1 FROM gcode_booking_rescues rr WHERE rr.booking_id = b.id AND rr.status = 'OPEN' AND rr.expires_at > now() AND b.requester_id = :viewer::numeric)`;
+const OPEN_RESCUE = `EXISTS (SELECT 1 FROM gcode_booking_rescues rr WHERE rr.booking_id = b.id AND rr.status = 'OPEN' AND rr.expires_at > now() AND b.requester_id = :viewer)`;
 
 const TABS = {
   upcoming: `(b.status IN ('PENDING_PAYMENT','PENDING','SCHEDULED') OR ${OPEN_RESCUE})`,
@@ -162,9 +162,9 @@ export async function listBookings(db: Tx, viewer: string, viewAs: string | null
   const skip = Math.min(Math.max(offset, 0), 100_000);
   const take = Math.min(Math.max(limit, 1), 100);
   const mine =
-    as === "requester" ? "b.requester_id = :viewer::numeric"
-    : as === "expert" ? "b.expert_id = :viewer::numeric"
-    : "(b.requester_id = :viewer::numeric OR b.expert_id = :viewer::numeric)";
+    as === "requester" ? "b.requester_id = :viewer"
+    : as === "expert" ? "b.expert_id = :viewer"
+    : "(b.requester_id = :viewer OR b.expert_id = :viewer)";
 
   const counts = await db.queryOne<{ upcoming: number; completed: number; cancelled: number }>(
     `SELECT COUNT(*) FILTER (WHERE ${TABS.upcoming}) AS upcoming,
@@ -214,7 +214,7 @@ export function shortName(full: string | null): string | null {
 
 export async function reviews(db: Tx, userId: string, limit = 10) {
   const summary = await db.queryOne<{ rating_count: number; rating_avg: number }>(
-    "SELECT rating_count, rating_avg FROM v_gcode_user_rating WHERE user_id = :userId::numeric",
+    "SELECT rating_count, rating_avg FROM v_gcode_user_rating WHERE user_id = :userId",
     { userId },
   );
   const { rows } = await db.query<{ stars: number; comment_text: string | null; created_at: Date; full_name: string | null }>(
@@ -222,7 +222,7 @@ export async function reviews(db: Tx, userId: string, limit = 10) {
        FROM gcode_ratings g
        JOIN gcode_bookings bk ON bk.id = g.booking_id AND bk.expert_id = g.ratee_id
        JOIN gcode_users u ON u.user_id = g.rater_id
-      WHERE g.ratee_id = :userId::numeric
+      WHERE g.ratee_id = :userId
       ORDER BY g.created_at DESC, g.id DESC LIMIT ${Math.min(Math.max(Math.trunc(limit), 1), 50)}`,
     { userId },
   );

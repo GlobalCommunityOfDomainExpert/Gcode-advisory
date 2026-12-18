@@ -130,19 +130,13 @@ export async function lockParty(db: Tx, id: number, userId: string): Promise<Boo
 
 /** Two bookings for one expert cannot be made at the same moment. */
 export async function lockExpert(db: Tx, expertId: string): Promise<void> {
-  const row = await db.queryOne("SELECT 1 AS found FROM gcode_profiles WHERE user_id = :expertId::numeric FOR UPDATE", { expertId });
+  const row = await db.queryOne("SELECT 1 AS found FROM gcode_profiles WHERE user_id = :expertId FOR UPDATE", { expertId });
   if (!row) throw new Error("expert has no profile");
 }
 
 export async function count(db: Tx, sql: string, binds: Record<string, string | number | Date | null>): Promise<number> {
   const row = await db.queryOne<{ n: number }>(sql, binds);
   return Number(row?.n ?? 0);
-}
-
-/** A setting kept in GCODE_APP_SECRETS that is not a secret (gateway, meeting provider, site address). */
-export async function setting(db: Tx, name: string): Promise<string | null> {
-  const row = await db.queryOne<{ v: string | null }>("SELECT max(secret_value) AS v FROM gcode_app_secrets WHERE secret_name = :name", { name });
-  return row?.v ?? null;
 }
 
 /** The server-to-server routes: the key lives in the environment of the one process that sends and checks it. */

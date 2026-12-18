@@ -5,7 +5,7 @@ import { verifySession } from "@globalcommunityofdomainexpert/session";
  * session package's: signature with AUTH_SECRET, HS256, expiry. This adds the shape Advisory's callers use.
  */
 export interface VerifiedToken {
-  /** USER_ID is 30-40 digits (sys_guid): always a string. */
+  /** USER_ID: up to 40 digits on Oracle, a uuid on Postgres. Always a string. */
   userId: string;
   /** GCODE_ROLES.ROLE_NAME upper-cased, or "NONE" before a role is chosen. */
   role: string;

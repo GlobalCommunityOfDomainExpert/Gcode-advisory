@@ -9,6 +9,7 @@ import {
 import { requestRefund } from "./money";
 import { notify } from "./notify";
 import { getBooking } from "./view";
+import { publicSlug } from "../profile/public-slug";
 
 // GCODE_RESCUE_API: a paid request that fell through can be moved to another time or expert before it is refunded.
 
@@ -110,7 +111,7 @@ export async function openRescue(db: Tx, bookingId: number, reason: "DECLINED" |
   const hours = await windowHours(db, (b.start_at.getTime() - now) / HOUR);
   const row = await db.queryOne<{ id: number }>(
     `INSERT INTO gcode_booking_rescues (booking_id, reason, from_expert_id, from_start_at, expires_at)
-     VALUES (:id, :reason, :expert::numeric, :start, now() + make_interval(secs => :secs::int)) RETURNING id`,
+     VALUES (:id, :reason, :expert, :start, now() + make_interval(secs => :secs::int)) RETURNING id`,
     { id: b.id, reason, expert: b.expert_id, start: b.start_at, secs: Math.round(hours * 3600) },
   );
   return row!.id;
@@ -146,7 +147,7 @@ export async function options(db: Tx, bookingId: number, viewer: string) {
 
   const type = await typeOf(db, b.service_id);
   const shared = (table: string, key: string) =>
-    `(SELECT COUNT(*) FROM ${table} a JOIN ${table} z ON z.${key} = a.${key} WHERE a.user_id = :from::numeric AND z.user_id = sv.user_id)`;
+    `(SELECT COUNT(*) FROM ${table} a JOIN ${table} z ON z.${key} = a.${key} WHERE a.user_id = :from AND z.user_id = sv.user_id)`;
   const { rows } = await db.query<{
     service_id: number; user_id: string; duration_min: number; full_name: string; headline: string | null;
     profile_photo_url: string | null; location: string | null; short_bio: string | null; rating_avg: number | null; rating_count: number | null;
@@ -158,7 +159,7 @@ export async function options(db: Tx, bookingId: number, viewer: string) {
        JOIN gcode_users u ON u.user_id = sv.user_id
        JOIN gcode_profiles p ON p.user_id = sv.user_id
        LEFT JOIN v_gcode_user_rating rt ON rt.user_id = sv.user_id
-      WHERE sv.user_id NOT IN (:viewer::numeric, :from::numeric)
+      WHERE sv.user_id NOT IN (:viewer, :from)
         AND sv.rate_minor = :price AND sv.duration_min >= :duration
         AND (:type::bigint IS NULL OR sv.service_type_id = :type::bigint)
       ORDER BY 2 * ${shared("gcode_expert_domains", "domain_id")} + ${shared("gcode_profile_skills", "skill_id")} DESC,
@@ -173,14 +174,14 @@ export async function options(db: Tx, bookingId: number, viewer: string) {
     if (++looked > 15) break;
     const slots = await cal.next(c.user_id, c.service_id, PER_EXPERT);
     if (!slots.length) continue;
-    const slug = await db.queryOne<{ slug: string | null }>("SELECT gcode_public_slug(:userId::numeric) AS slug", { userId: c.user_id });
+    const slug = await publicSlug(db, c.user_id);
     const pair = { from: rs.from_expert_id, userId: c.user_id };
     others.push({
       serviceId: c.service_id,
       expertId: c.user_id,
       name: c.full_name,
       headline: c.headline,
-      slug: slug?.slug ?? null,
+      slug,
       photoUrl: c.profile_photo_url,
       location: c.location,
       bio: c.short_bio,
@@ -189,13 +190,13 @@ export async function options(db: Tx, bookingId: number, viewer: string) {
       durationMin: c.duration_min,
       slots,
       sharedDomains: await names(db, `SELECT dm.name FROM gcode_expert_domains a JOIN gcode_expert_domains z ON z.domain_id = a.domain_id
-          JOIN gcode_domains dm ON dm.id = a.domain_id WHERE a.user_id = :from::numeric AND z.user_id = :userId::numeric ORDER BY dm.name LIMIT 3`, pair),
+          JOIN gcode_domains dm ON dm.id = a.domain_id WHERE a.user_id = :from AND z.user_id = :userId ORDER BY dm.name LIMIT 3`, pair),
       sharedSkills: await names(db, `SELECT sk.name FROM gcode_profile_skills a JOIN gcode_profile_skills z ON z.skill_id = a.skill_id
-          JOIN gcode_skills sk ON sk.id = a.skill_id WHERE a.user_id = :from::numeric AND z.user_id = :userId::numeric ORDER BY sk.name LIMIT 3`, pair),
+          JOIN gcode_skills sk ON sk.id = a.skill_id WHERE a.user_id = :from AND z.user_id = :userId ORDER BY sk.name LIMIT 3`, pair),
       skills: await names(db, `SELECT sk.name FROM gcode_profile_skills ps JOIN gcode_skills sk ON sk.id = ps.skill_id
-          WHERE ps.user_id = :userId::numeric ORDER BY sk.name LIMIT 6`, { userId: c.user_id }),
+          WHERE ps.user_id = :userId ORDER BY sk.name LIMIT 6`, { userId: c.user_id }),
       domains: await names(db, `SELECT dm.name FROM gcode_expert_domains ed JOIN gcode_domains dm ON dm.id = ed.domain_id
-          WHERE ed.user_id = :userId::numeric ORDER BY dm.sort_order LIMIT 4`, { userId: c.user_id }),
+          WHERE ed.user_id = :userId ORDER BY dm.sort_order LIMIT 4`, { userId: c.user_id }),
     });
     if (others.length >= MAX_EXPERTS) break;
   }
@@ -239,7 +240,7 @@ export async function rebook(db: Tx, bookingId: number, viewer: string, read: ()
   try {
     await db.execute(
       `UPDATE gcode_bookings
-          SET expert_id = :expert::numeric, service_id = :serviceId, service_title = :title, duration_min = :duration,
+          SET expert_id = :expert, service_id = :serviceId, service_title = :title, duration_min = :duration,
               start_at = :start, end_at = :end,
               status = 'PENDING', expires_at = LEAST(now() + make_interval(hours => ${ANSWER_HOURS}), :start::timestamptz),
               cancelled_by = NULL, reason = NULL, reason_note = NULL, outcome = NULL, accepted_at = NULL, completed_at = NULL,
@@ -261,7 +262,7 @@ export async function rebook(db: Tx, bookingId: number, viewer: string, read: ()
     throw err;
   }
   await db.execute(
-    `UPDATE gcode_booking_rescues SET status = :status, to_expert_id = :expert::numeric, to_start_at = :start, closed_at = now(), closed_by = 'REQUESTER'
+    `UPDATE gcode_booking_rescues SET status = :status, to_expert_id = :expert, to_start_at = :start, closed_at = now(), closed_by = 'REQUESTER'
       WHERE id = :id`,
     { status: s.user_id === rs.from_expert_id ? "MOVED" : "REPLACED", expert: s.user_id, start, id: rs.id },
   );

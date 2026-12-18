@@ -15,7 +15,7 @@ import { getBooking } from "./view";
 
 /** An unpaid booking past its 15 minutes gives its time back. */
 export async function expireStale(db: Tx, expertId: string | null = null): Promise<void> {
-  const whose = expertId === null ? "" : " AND expert_id = :expert::numeric";
+  const whose = expertId === null ? "" : " AND expert_id = :expert";
   const binds: Record<string, string> = expertId === null ? {} : { expert: expertId };
   await db.execute(
     `UPDATE gcode_booking_payments SET status = 'EXPIRED', updated_at = now()
@@ -71,7 +71,7 @@ export async function createBooking(db: Tx, requesterId: string, read: () => Bod
   const expires = new Date(paid ? now + PAY_MINUTES * MINUTE : Math.min(now + ANSWER_HOURS * HOUR, start.getTime()));
   const row = await db.queryOne<{ id: number }>(
     `INSERT INTO gcode_bookings (requester_id, expert_id, service_id, service_title, duration_min, price_minor, fee_pct, start_at, end_at, status, note, expires_at)
-     VALUES (:requester::numeric, :expert::numeric, :serviceId, :title, :duration, :price, ${FEE_PCT}, :start, :end, :status, :note, :expires)
+     VALUES (:requester, :expert, :serviceId, :title, :duration, :price, ${FEE_PCT}, :start, :end, :status, :note, :expires)
      ON CONFLICT DO NOTHING RETURNING id`,
     {
       requester: requesterId,
@@ -134,7 +134,7 @@ export async function accept(db: Tx, bookingId: number, viewer: string) {
     id: b.id,
   });
   await db.execute(
-    "UPDATE gcode_booking_reschedules SET status = 'EXPIRED', responded_at = now() WHERE booking_id = :id AND status = 'PROPOSED' AND proposed_by = :expert::numeric",
+    "UPDATE gcode_booking_reschedules SET status = 'EXPIRED', responded_at = now() WHERE booking_id = :id AND status = 'PROPOSED' AND proposed_by = :expert",
     { id: b.id, expert: b.expert_id },
   );
   await notify(db, b.id, "ACCEPTED");

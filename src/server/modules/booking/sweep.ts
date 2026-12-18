@@ -30,7 +30,7 @@ async function settleOutcomes(db: Tx): Promise<void> {
     } else {
       // the vendor's report has not arrived yet: wait up to two hours for it
       if (r.meeting_provider === "ZOHO" && r.end_at.getTime() + 2 * 3_600_000 > Date.now()) continue;
-      const joined = (userId: string) => count(db, "SELECT COUNT(*) AS n FROM gcode_booking_joins WHERE booking_id = :id AND user_id = :userId::numeric", { id: r.id, userId });
+      const joined = (userId: string) => count(db, "SELECT COUNT(*) AS n FROM gcode_booking_joins WHERE booking_id = :id AND user_id = :userId", { id: r.id, userId });
       expertIn = (await joined(r.expert)) > 0;
       requesterIn = (await joined(r.requester)) > 0;
     }

@@ -1,16 +1,17 @@
 import { isPostgres } from "../../db/dialect";
+import { canTakePaidSql } from "../../settings";
 import { standalone, type DbSource } from "../../db/transaction";
 import type { ExpertSchedule } from "./slots.schemas";
 
-// Grants: docs/sql/app-user/directory.sql. GCODE_CAN_TAKE_PAID stays a database function: it reads GCODE_APP_SECRETS,
-// which the app user must not be able to select from.
+// Grants: docs/sql/app-user/directory.sql. Whether an expert can take paid sessions is worked out here from
+// PAYMENTS_ENABLED and their payout account (GCODE_APP_SECRETS is not read).
 
 const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.FF3"Z"'`;
 
-/** `TO_NUMBER(:u0),TO_NUMBER(:u1),…` and its binds, for a short list of ids. */
+/** `:u0,:u1,…` and its binds, for a short list of ids. */
 export function idList(ids: string[]): { sql: string; binds: Record<string, string> } {
   return {
-    sql: ids.map((_, i) => `TO_NUMBER(:u${i})`).join(","),
+    sql: ids.map((_, i) => `:u${i}`).join(","),
     binds: Object.fromEntries(ids.map((id, i) => [`u${i}`, id])),
   };
 }
@@ -25,7 +26,7 @@ export function createSlotsRepository(source: DbSource = standalone) {
   return {
     async expertOfService(serviceId: string): Promise<string | null> {
       const [row] = await rows<{ user_id: string }>(
-        `SELECT CAST(user_id AS VARCHAR(40)) AS user_id FROM gcode_services WHERE id = TO_NUMBER(:serviceId)`,
+        `SELECT CAST(user_id AS VARCHAR(40)) AS user_id FROM gcode_services WHERE id = :serviceId`,
         { serviceId },
       );
       return row?.user_id ?? null;
@@ -42,7 +43,7 @@ export function createSlotsRepository(source: DbSource = standalone) {
       const experts = await rows<{ user_id: string; provider: number; can_paid: number }>(
         `SELECT CAST(u.user_id AS VARCHAR(40)) AS user_id,
                 CASE WHEN p.published = 'Y' AND p.engagement = 'PROVIDER' AND ro.role_name = 'EXPERT' THEN 1 ELSE 0 END AS provider,
-                gcode_can_take_paid(u.user_id) AS can_paid
+                CASE WHEN ${canTakePaidSql("u.user_id")} THEN 1 ELSE 0 END AS can_paid
            FROM gcode_users u
            LEFT JOIN gcode_profiles p ON p.user_id = u.user_id
            LEFT JOIN gcode_roles ro ON ro.role_id = u.role_id
@@ -102,10 +103,11 @@ export function createSlotsRepository(source: DbSource = standalone) {
       for (const d of daysOff) out.get(d.user_id)?.daysOff.push({ from: d.date_from, to: d.date_to });
 
       const now = isPostgres() ? "now()" : "SYSTIMESTAMP";
+      const utc = (column: string) => (isPostgres() ? `${column} AT TIME ZONE 'utc'` : `SYS_EXTRACT_UTC(${column})`);
       // an unpaid booking stops blocking once its 15 minutes are up, whether or not the sweeper has run
       const busy = await rows<{ user_id: string; start_at: string; end_at: string }>(
-        `SELECT CAST(expert_id AS VARCHAR(40)) AS user_id, TO_CHAR(SYS_EXTRACT_UTC(start_at), ${ISO}) AS start_at,
-                TO_CHAR(SYS_EXTRACT_UTC(end_at), ${ISO}) AS end_at
+        `SELECT CAST(expert_id AS VARCHAR(40)) AS user_id, TO_CHAR(${utc("start_at")}, ${ISO}) AS start_at,
+                TO_CHAR(${utc("end_at")}, ${ISO}) AS end_at
            FROM gcode_bookings
           WHERE expert_id IN (${ids})
             AND (status IN ('PENDING', 'SCHEDULED') OR (status = 'PENDING_PAYMENT' AND expires_at > ${now}))

@@ -1,4 +1,5 @@
-import { findBooking, setting, type Booking, type Tx } from "./core";
+import { findBooking, type Booking, type Tx } from "./core";
+import { setting } from "../../settings";
 
 // GCODE_NOTIFY_API.NOTIFY: who hears what, and the words. Every message is stored for the bell. There is no mail
 // sender on Postgres (APEX_MAIL was Oracle's), so a message that should be emailed stays email_status = 'PENDING'.
@@ -216,7 +217,7 @@ async function message(type: string, c: Context): Promise<Message | null> {
       return to(ex, "We received your report", [`Thank you for telling us about ${session} with ${rq.name} on ${when}. Our team will look at it and reply within 2 working days.`]);
     case "REPORT_RESOLVED_REQUESTER": {
       const { rows } = await db.query<{ status: string; resolution_note: string | null }>(
-        "SELECT status, resolution_note FROM gcode_reports WHERE booking_id = :id AND reporter_id = :userId::numeric",
+        "SELECT status, resolution_note FROM gcode_reports WHERE booking_id = :id AND reporter_id = :userId",
         { id: b.id, userId: rq.id },
       );
       return to(rq, "Our decision on your report", [
@@ -226,7 +227,7 @@ async function message(type: string, c: Context): Promise<Message | null> {
     }
     case "REPORT_RESOLVED_EXPERT": {
       const { rows } = await db.query<{ resolution_note: string | null }>(
-        "SELECT resolution_note FROM gcode_reports WHERE booking_id = :id AND reporter_id = :userId::numeric",
+        "SELECT resolution_note FROM gcode_reports WHERE booking_id = :id AND reporter_id = :userId",
         { id: b.id, userId: ex.id },
       );
       return to(ex, "Our decision on your report", [
@@ -251,14 +252,14 @@ export async function notify(db: Tx, bookingId: number, type: string, refId: num
   const b = await findBooking(db, bookingId);
   if (!b) return;
   const { rows: people } = await db.query<{ id: string; name: string }>(
-    "SELECT user_id::text AS id, full_name AS name FROM gcode_users WHERE user_id IN (:rq::numeric, :ex::numeric)",
+    "SELECT user_id::text AS id, full_name AS name FROM gcode_users WHERE user_id IN (:rq, :ex)",
     { rq: b.requester_id, ex: b.expert_id },
   );
   const requester = people.find((p) => p.id === b.requester_id);
   const expert = people.find((p) => p.id === b.expert_id);
   if (!requester || !expert) return;
 
-  const site = ((await setting(db, "SITE_URL")) ?? "http://localhost:3000").replace(/\/+$/, "");
+  const site = ((setting("SITE_URL") ?? process.env.NEXT_PUBLIC_SITE_URL) || "http://localhost:3000").replace(/\/+$/, "");
   let proposal: Proposal | null = null;
   if (type.startsWith("RESCHEDULE_")) {
     proposal =
@@ -289,7 +290,7 @@ export async function notify(db: Tx, bookingId: number, type: string, refId: num
   if (!m) return;
 
   const prefs = await db.queryOne<{ in_app_on: string; email_on: string; quiet_on: string; quiet_from_min: number; quiet_to_min: number }>(
-    "SELECT in_app_on, email_on, quiet_on, quiet_from_min, quiet_to_min FROM gcode_notify_prefs WHERE user_id = :userId::numeric",
+    "SELECT in_app_on, email_on, quiet_on, quiet_from_min, quiet_to_min FROM gcode_notify_prefs WHERE user_id = :userId",
     { userId: m.to },
   );
   const quiet =
@@ -299,7 +300,7 @@ export async function notify(db: Tx, bookingId: number, type: string, refId: num
 
   await db.execute(
     `INSERT INTO gcode_notifications (user_id, type, booking_id, ref_id, title, body, link, in_app, email_status)
-     VALUES (:userId::numeric, :type, :bookingId, :refId, :title, :body, :link, :inApp, :email)
+     VALUES (:userId, :type, :bookingId, :refId, :title, :body, :link, :inApp, :email)
      ON CONFLICT DO NOTHING`,
     {
       userId: m.to,

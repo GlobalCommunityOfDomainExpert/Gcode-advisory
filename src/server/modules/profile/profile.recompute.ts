@@ -9,14 +9,14 @@ export async function roleOf(db: TransactionHandle, userId: string): Promise<Pro
     `SELECT CASE r.role_name WHEN 'EXPERT' THEN 'expert' WHEN 'FRESHER' THEN 'intern'
                              WHEN 'STARTUP' THEN 'startup' WHEN 'BUSINESS' THEN 'startup' WHEN 'INSTITUTION' THEN 'institute' END AS role
        FROM gcode_users u JOIN gcode_roles r ON r.role_id = u.role_id
-      WHERE u.user_id = :userId::numeric`,
+      WHERE u.user_id = :userId`,
     { userId },
   );
   return row?.role ?? null;
 }
 
 export async function ensureProfile(db: TransactionHandle, userId: string): Promise<void> {
-  await db.execute("INSERT INTO gcode_profiles (user_id) VALUES (:userId::numeric) ON CONFLICT DO NOTHING", { userId });
+  await db.execute("INSERT INTO gcode_profiles (user_id) VALUES (:userId) ON CONFLICT DO NOTHING", { userId });
 }
 
 const has = (table: string, extra = "") => `EXISTS (SELECT 1 FROM ${table} t WHERE t.user_id = u.user_id${extra})`;
@@ -99,21 +99,21 @@ export async function recompute(db: TransactionHandle, userId: string): Promise<
   const row = await db.queryOne<{ filled: number }>(
     `SELECT ${all.map((c) => `CASE WHEN ${c} THEN 1 ELSE 0 END`).join(" + ")} AS filled
        FROM gcode_users u JOIN gcode_profiles p ON p.user_id = u.user_id
-      WHERE u.user_id = :userId::numeric`,
+      WHERE u.user_id = :userId`,
     { userId },
   );
   const pct = Math.round((Number(row?.filled ?? 0) / all.length) * 100);
   await db.execute(
     `UPDATE gcode_profiles
-        SET completeness = :pct,
-            published = CASE WHEN :pct < 100 THEN 'N' ELSE published END,
-            published_at = CASE WHEN :pct < 100 THEN NULL ELSE published_at END,
+        SET completeness = CAST(:pct AS integer),
+            published = CASE WHEN CAST(:pct AS integer) < 100 THEN 'N' ELSE published END,
+            published_at = CASE WHEN CAST(:pct AS integer) < 100 THEN NULL ELSE published_at END,
             updated_at = now() AT TIME ZONE 'utc'
-      WHERE user_id = :userId::numeric`,
+      WHERE user_id = :userId`,
     { pct, userId },
   );
   await db.execute(
-    "UPDATE gcode_users SET is_profile_complete = :done, updated_at = now() AT TIME ZONE 'utc' WHERE user_id = :userId::numeric",
+    "UPDATE gcode_users SET is_profile_complete = :done, updated_at = now() AT TIME ZONE 'utc' WHERE user_id = :userId",
     { done: pct === 100 ? "Y" : "N", userId },
   );
 }
@@ -138,7 +138,7 @@ export async function recomputeShown(db: TransactionHandle, userId: string | nul
       return `WHEN r.role_name IN (${ROLE_NAMES[role]}) THEN ROUND((${filled}) * 100.0 / ${all.length})`;
     })
     .join("\n");
-  const one = userId === null ? "" : " AND p.user_id = :userId::numeric";
+  const one = userId === null ? "" : " AND p.user_id = :userId";
   await db.execute(
     `WITH scored AS (
        SELECT u.user_id, CASE ${score} END AS pct

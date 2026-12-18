@@ -1,3 +1,4 @@
+import { paymentsEnabled } from "../../settings";
 import { todayIst, addDays } from "../slots/slots.rules";
 import { checkServerKey, conflict, count, forbidden, HOLD_DAYS, invalid, iso, DAY, missing, text, trim, type Body, type Tx } from "../booking/core";
 
@@ -6,12 +7,10 @@ import { checkServerKey, conflict, count, forbidden, HOLD_DAYS, invalid, iso, DA
 
 const MIN_MINOR = 10_000;
 
-const paymentsEnabled = async (db: Tx) => (await count(db, "SELECT gcode_payments_enabled() AS n", {})) === 1;
-
 async function requireExpert(db: Tx, userId: string): Promise<void> {
   const n = await count(
     db,
-    "SELECT COUNT(*) AS n FROM gcode_users u JOIN gcode_roles ro ON ro.role_id = u.role_id AND ro.role_name = 'EXPERT' WHERE u.user_id = :userId::numeric",
+    "SELECT COUNT(*) AS n FROM gcode_users u JOIN gcode_roles ro ON ro.role_id = u.role_id AND ro.role_name = 'EXPERT' WHERE u.user_id = :userId",
     { userId },
   );
   if (!n) throw forbidden("Payouts are for experts");
@@ -30,10 +29,10 @@ interface Account {
 export async function account(db: Tx, userId: string) {
   await requireExpert(db, userId);
   const a = await db.queryOne<Account & Record<string, unknown>>(
-    "SELECT method, holder_name, upi_masked, account_last4, ifsc FROM gcode_payout_accounts WHERE user_id = :userId::numeric",
+    "SELECT method, holder_name, upi_masked, account_last4, ifsc FROM gcode_payout_accounts WHERE user_id = :userId",
     { userId },
   );
-  const head = { hasAccount: !!a, paymentsEnabled: await paymentsEnabled(db) };
+  const head = { hasAccount: !!a, paymentsEnabled: paymentsEnabled() };
   return a ? { ...head, method: a.method, holderName: a.holder_name, upiMasked: a.upi_masked, accountLast4: a.account_last4, ifsc: a.ifsc } : head;
 }
 
@@ -61,7 +60,7 @@ export async function saveAccount(db: Tx, userId: string, serverKey: string | un
   if (method === undefined) throw invalid("Choose UPI or bank account");
   await db.execute(
     `INSERT INTO gcode_payout_accounts (user_id, method, holder_name, beneficiary_id, upi_masked, account_last4, ifsc)
-     VALUES (:userId::numeric, :method, :name, :beneficiary, :upi, :last4, :ifsc)
+     VALUES (:userId, :method, :name, :beneficiary, :upi, :last4, :ifsc)
      ON CONFLICT (user_id) DO UPDATE SET method = excluded.method, holder_name = excluded.holder_name, beneficiary_id = excluded.beneficiary_id,
        upi_masked = excluded.upi_masked, account_last4 = excluded.account_last4, ifsc = excluded.ifsc, updated_at = now()`,
     { userId, method, name, beneficiary, upi, last4, ifsc },
@@ -69,21 +68,21 @@ export async function saveAccount(db: Tx, userId: string, serverKey: string | un
   return account(db, userId);
 }
 
-const OPEN = "SELECT COALESCE(SUM(amount_minor), 0) AS n FROM gcode_payouts WHERE user_id = :userId::numeric AND status IN ('REQUESTED', 'PROCESSING')";
+const OPEN = "SELECT COALESCE(SUM(amount_minor), 0) AS n FROM gcode_payouts WHERE user_id = :userId AND status IN ('REQUESTED', 'PROCESSING')";
 
 const payable = (db: Tx, userId: string) =>
-  count(db, "SELECT COALESCE(SUM(amount_minor), 0) AS n FROM gcode_ledger WHERE user_id = :userId::numeric AND type IN ('RELEASED', 'PAYOUT')", { userId });
+  count(db, "SELECT COALESCE(SUM(amount_minor), 0) AS n FROM gcode_ledger WHERE user_id = :userId AND type IN ('RELEASED', 'PAYOUT')", { userId });
 
 export async function earnings(db: Tx, userId: string) {
   await requireExpert(db, userId);
   const sum = (sql: string) => count(db, sql, { userId });
   const balance = await payable(db, userId);
-  const paidOut = await sum("SELECT COALESCE(-SUM(amount_minor), 0) AS n FROM gcode_ledger WHERE user_id = :userId::numeric AND type = 'PAYOUT'");
+  const paidOut = await sum("SELECT COALESCE(-SUM(amount_minor), 0) AS n FROM gcode_ledger WHERE user_id = :userId AND type = 'PAYOUT'");
   const onTheWay = await sum(OPEN);
   const upcoming = await sum(
     `SELECT COALESCE(SUM(ROUND(e.in_escrow_minor * (100 - b.fee_pct) / 100)), 0) AS n
        FROM v_gcode_booking_escrow e JOIN gcode_bookings b ON b.id = e.booking_id
-      WHERE e.expert_id = :userId::numeric AND e.in_escrow_minor > 0 AND b.status IN ('SCHEDULED', 'PENDING', 'COMPLETED')`,
+      WHERE e.expert_id = :userId AND e.in_escrow_minor > 0 AND b.status IN ('SCHEDULED', 'PENDING', 'COMPLETED')`,
   );
   // the batch runs on Mondays
   const today = todayIst(Date.now());
@@ -95,14 +94,14 @@ export async function earnings(db: Tx, userId: string) {
     created_at: Date; paid_at: Date | null; utr: string | null;
   }>(
     `SELECT id, amount_minor, status, method, upi_masked, account_last4, created_at, paid_at, utr
-       FROM gcode_payouts WHERE user_id = :userId::numeric ORDER BY id DESC LIMIT 20`,
+       FROM gcode_payouts WHERE user_id = :userId ORDER BY id DESC LIMIT 20`,
     { userId },
   );
 
   // what has been paid out covers released sessions oldest first
   const { rows: released } = await db.query<{ booking_id: number; net: number }>(
     `SELECT booking_id, SUM(amount_minor) AS net FROM gcode_ledger
-      WHERE user_id = :userId::numeric AND type = 'RELEASED' AND booking_id IS NOT NULL
+      WHERE user_id = :userId AND type = 'RELEASED' AND booking_id IS NOT NULL
       GROUP BY booking_id ORDER BY MIN(created_at), booking_id`,
     { userId },
   );
@@ -120,7 +119,7 @@ export async function earnings(db: Tx, userId: string) {
             (SELECT COALESCE(SUM(amount_minor), 0) FROM gcode_ledger WHERE booking_id = b.id AND type = 'HELD') AS gross,
             (SELECT COUNT(*) FROM gcode_ledger WHERE booking_id = b.id AND type = 'RELEASED') AS released
        FROM gcode_bookings b JOIN gcode_users u ON u.user_id = b.requester_id
-      WHERE b.expert_id = :userId::numeric
+      WHERE b.expert_id = :userId
         AND EXISTS (SELECT 1 FROM gcode_ledger WHERE booking_id = b.id AND type = 'HELD')
         AND NOT EXISTS (SELECT 1 FROM gcode_ledger WHERE booking_id = b.id AND type = 'REFUNDED')
         AND NOT EXISTS (SELECT 1 FROM gcode_refunds WHERE booking_id = b.id)
@@ -129,14 +128,14 @@ export async function earnings(db: Tx, userId: string) {
   );
 
   return {
-    paymentsEnabled: await paymentsEnabled(db),
-    hasAccount: (await sum("SELECT COUNT(*) AS n FROM gcode_payout_accounts WHERE user_id = :userId::numeric")) > 0,
+    paymentsEnabled: paymentsEnabled(),
+    hasAccount: (await sum("SELECT COUNT(*) AS n FROM gcode_payout_accounts WHERE user_id = :userId")) > 0,
     availableMinor: Math.max(balance - onTheWay, 0),
     onTheWayMinor: onTheWay,
     upcomingMinor: upcoming,
     paidOutMinor: paidOut,
     minPayoutMinor: MIN_MINOR,
-    lifetimeNetMinor: await sum("SELECT COALESCE(SUM(amount_minor), 0) AS n FROM gcode_ledger WHERE user_id = :userId::numeric AND type = 'RELEASED'"),
+    lifetimeNetMinor: await sum("SELECT COALESCE(SUM(amount_minor), 0) AS n FROM gcode_ledger WHERE user_id = :userId AND type = 'RELEASED'"),
     nextBatchOn,
     payouts: payouts.map((r) => ({
       id: r.id,
@@ -173,7 +172,7 @@ export async function earnings(db: Tx, userId: string) {
 
 /** The Monday batch: one payout per expert who has enough, and none already on the way. */
 export async function createBatch(db: Tx): Promise<number> {
-  if (!(await paymentsEnabled(db))) return 0;
+  if (!paymentsEnabled()) return 0;
   const { rows } = await db.query<Account & Record<string, unknown>>(
     "SELECT user_id::text AS user_id, method, holder_name, beneficiary_id, upi_masked, account_last4 FROM gcode_payout_accounts",
   );
@@ -183,7 +182,7 @@ export async function createBatch(db: Tx): Promise<number> {
     if (available < MIN_MINOR) continue;
     made += await db.execute(
       `INSERT INTO gcode_payouts (user_id, amount_minor, status, method, holder_name, beneficiary_id, upi_masked, account_last4, batch_on)
-       VALUES (:userId::numeric, :amount, 'REQUESTED', :method, :name, :beneficiary, :upi, :last4, :day) ON CONFLICT DO NOTHING`,
+       VALUES (:userId, :amount, 'REQUESTED', :method, :name, :beneficiary, :upi, :last4, :day) ON CONFLICT DO NOTHING`,
       {
         userId: a.user_id,
         amount: available,
@@ -237,7 +236,7 @@ async function finishPaid(db: Tx, p: Payout, utr: string | null, gatewayRef: str
     { utr, ref: gatewayRef, id: p.id },
   );
   await db.execute(
-    "INSERT INTO gcode_ledger (booking_id, user_id, type, amount_minor, payout_id) VALUES (NULL, :userId::numeric, 'PAYOUT', :amount, :id) ON CONFLICT DO NOTHING",
+    "INSERT INTO gcode_ledger (booking_id, user_id, type, amount_minor, payout_id) VALUES (NULL, :userId, 'PAYOUT', :amount, :id) ON CONFLICT DO NOTHING",
     { userId: p.user_id, amount: -p.amount_minor, id: p.id },
   );
 }

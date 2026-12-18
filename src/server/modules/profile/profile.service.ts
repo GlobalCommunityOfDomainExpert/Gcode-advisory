@@ -3,6 +3,8 @@ import { BASE_PATH } from "../../../lib/base-path";
 import { transaction, type TransactionHandle } from "../../db/transaction";
 import { ServiceError } from "../../http/service-error";
 import { bad, day, has, isObject, item, list, minutes, str, type Body } from "./profile.input";
+import { paymentsEnabled, setting } from "../../settings";
+import { publicSlug as slugOf } from "./public-slug";
 import { ensureProfile, recompute, roleOf, type ProfileRoleKey } from "./profile.recompute";
 
 // GCODE_PROFILE_API in TypeScript, Postgres only (Oracle keeps the package). Every call is one transaction,
@@ -52,18 +54,18 @@ async function document(db: Db, userId: string) {
   const id = { userId };
   const [u] = await rows<{ full_name: string | null; location: string | null; short_bio: string | null }>(
     db,
-    "SELECT full_name, location, short_bio FROM gcode_users WHERE user_id = :userId::numeric",
+    "SELECT full_name, location, short_bio FROM gcode_users WHERE user_id = :userId",
     id,
   );
   const [p] = await rows<{ headline: string | null; pitch: string | null; engagement: string | null; display_name: string | null; published: string }>(
     db,
-    "SELECT headline, pitch, engagement, display_name, published FROM gcode_profiles WHERE user_id = :userId::numeric",
+    "SELECT headline, pitch, engagement, display_name, published FROM gcode_profiles WHERE user_id = :userId",
     id,
   );
   const firstContact = () =>
     rows<{ name: string | null; email: string | null; phone: string | null }>(
       db,
-      "SELECT name, email, phone FROM gcode_profile_contacts WHERE user_id = :userId::numeric ORDER BY sort_order, id LIMIT 1",
+      "SELECT name, email, phone FROM gcode_profile_contacts WHERE user_id = :userId ORDER BY sort_order, id LIMIT 1",
       id,
     );
 
@@ -84,7 +86,7 @@ async function document(db: Db, userId: string) {
          LEFT JOIN gcode_domains dm ON dm.id = d.domain_id
          LEFT JOIN gcode_startup_stages st ON st.id = d.stage_id
          LEFT JOIN gcode_funding_statuses fs ON fs.id = d.funding_id
-        WHERE d.user_id = :userId::numeric`,
+        WHERE d.user_id = :userId`,
       id,
     );
     if (d) {
@@ -102,7 +104,7 @@ async function document(db: Db, userId: string) {
       db,
       `SELECT d.website, t.name AS institution_type
          FROM gcode_institution_details d LEFT JOIN gcode_institution_types t ON t.id = d.institution_type_id
-        WHERE d.user_id = :userId::numeric`,
+        WHERE d.user_id = :userId`,
       id,
     );
     if (d) {
@@ -120,28 +122,28 @@ async function document(db: Db, userId: string) {
   const names = async (sql: string) => (await rows<{ name: string }>(db, sql, id)).map((r) => r.name);
   const lists = {
     domains: await names(
-      "SELECT d.name FROM gcode_expert_domains e JOIN gcode_domains d ON d.id = e.domain_id WHERE e.user_id = :userId::numeric ORDER BY d.sort_order",
+      "SELECT d.name FROM gcode_expert_domains e JOIN gcode_domains d ON d.id = e.domain_id WHERE e.user_id = :userId ORDER BY d.sort_order",
     ),
     skills: await names(
-      `SELECT s.name FROM gcode_profile_skills ps JOIN gcode_skills s ON s.id = ps.skill_id WHERE ps.user_id = :userId::numeric ORDER BY s.name COLLATE "C"`,
+      `SELECT s.name FROM gcode_profile_skills ps JOIN gcode_skills s ON s.id = ps.skill_id WHERE ps.user_id = :userId ORDER BY s.name COLLATE "C"`,
     ),
     career: await rows(
       db,
       `SELECT coalesce(title, '') AS "title", coalesce(organisation, '') AS "org", coalesce(period_text, '') AS "period",
               coalesce(description, '') AS "desc"
-         FROM gcode_profile_career WHERE user_id = :userId::numeric ORDER BY sort_order, id`,
+         FROM gcode_profile_career WHERE user_id = :userId ORDER BY sort_order, id`,
       id,
     ),
     education: await rows(
       db,
       `SELECT coalesce(institution, '') AS "institution", coalesce(degree, '') AS "degree", coalesce(period_text, '') AS "period"
-         FROM gcode_profile_education WHERE user_id = :userId::numeric ORDER BY sort_order, id`,
+         FROM gcode_profile_education WHERE user_id = :userId ORDER BY sort_order, id`,
       id,
     ),
     projects: await rows(
       db,
       `SELECT coalesce(title, '') AS "title", coalesce(description, '') AS "desc", coalesce(link, '') AS "link"
-         FROM gcode_fresher_projects WHERE user_id = :userId::numeric ORDER BY sort_order, id`,
+         FROM gcode_fresher_projects WHERE user_id = :userId ORDER BY sort_order, id`,
       id,
     ),
     contacts:
@@ -150,7 +152,7 @@ async function document(db: Db, userId: string) {
             db,
             `SELECT coalesce(name, '') AS "name", coalesce(role_title, '') AS "role", coalesce(email, '') AS "email",
                     coalesce(phone, '') AS "phone"
-               FROM gcode_profile_contacts WHERE user_id = :userId::numeric ORDER BY sort_order, id`,
+               FROM gcode_profile_contacts WHERE user_id = :userId ORDER BY sort_order, id`,
             id,
           )
         : [],
@@ -159,7 +161,7 @@ async function document(db: Db, userId: string) {
   const hours = await rows<{ service_id: number; weekday: number; start_min: number; end_min: number }>(
     db,
     `SELECT a.service_id, a.weekday, a.start_min, a.end_min FROM gcode_service_availability a
-       JOIN gcode_services s ON s.id = a.service_id WHERE s.user_id = :userId::numeric`,
+       JOIN gcode_services s ON s.id = a.service_id WHERE s.user_id = :userId`,
     id,
   );
   const services = (
@@ -171,7 +173,7 @@ async function document(db: Db, userId: string) {
       `SELECT s.id, t.name AS type_name, s.description, s.duration_min, s.buffer_min, s.rate_minor, s.window_mode,
               to_char(s.window_start, 'YYYY-MM-DD') AS window_start, to_char(s.window_end, 'YYYY-MM-DD') AS window_end
          FROM gcode_services s LEFT JOIN gcode_service_types t ON t.id = s.service_type_id
-        WHERE s.user_id = :userId::numeric ORDER BY s.sort_order, s.id`,
+        WHERE s.user_id = :userId ORDER BY s.sort_order, s.id`,
       id,
     )
   ).map((s) => ({
@@ -194,29 +196,24 @@ async function document(db: Db, userId: string) {
   const daysOff = await rows(
     db,
     `SELECT to_char(date_from, 'YYYY-MM-DD') AS "from", to_char(date_to, 'YYYY-MM-DD') AS "to"
-       FROM gcode_days_off WHERE user_id = :userId::numeric ORDER BY date_from`,
+       FROM gcode_days_off WHERE user_id = :userId ORDER BY date_from`,
     id,
   );
   const files = Object.fromEntries(
     (
       await rows<{ kind: string; name: string; public_key: string; object_url: string | null }>(
         db,
-        "SELECT kind, name, public_key, object_url FROM gcode_profile_files WHERE user_id = :userId::numeric",
+        "SELECT kind, name, public_key, object_url FROM gcode_profile_files WHERE user_id = :userId",
         id,
       )
     ).map((f) => [f.kind, { name: f.name, url: f.object_url ?? fileUrl(f.public_key) }]),
   );
 
-  const [money] = await rows<{ payout: number; enabled: number }>(
-    db,
-    "SELECT (SELECT count(*) FROM gcode_payout_accounts WHERE user_id = :userId::numeric) AS payout, gcode_payments_enabled() AS enabled",
-    id,
-  );
+  const [money] = await rows<{ payout: number }>(db, "SELECT count(*) AS payout FROM gcode_payout_accounts WHERE user_id = :userId", id);
   const published = p.published === "Y";
   let publicSlug: string | undefined;
   if (published && role === "expert") {
-    const [row] = await rows<{ slug: string }>(db, "SELECT gcode_public_slug(:userId::numeric) AS slug", id);
-    publicSlug = row.slug;
+    publicSlug = (await slugOf(db, userId)) ?? undefined;
   }
 
   return {
@@ -229,7 +226,7 @@ async function document(db: Db, userId: string) {
     published,
     ...(publicSlug ? { publicSlug } : {}),
     payoutSet: Number(money.payout) > 0,
-    paymentsEnabled: Number(money.enabled) === 1,
+    paymentsEnabled: paymentsEnabled(),
   };
 }
 
@@ -243,7 +240,7 @@ async function idByName(db: Db, table: string, name: string | null, unknown: str
 }
 const domainId = (db: Db, name: string | null) => idByName(db, "gcode_domains", name, "Unknown domain");
 
-const clear = (db: Db, table: string, userId: string) => db.execute(`DELETE FROM ${table} WHERE user_id = :userId::numeric`, { userId });
+const clear = (db: Db, table: string, userId: string) => db.execute(`DELETE FROM ${table} WHERE user_id = :userId`, { userId });
 
 async function saveSkills(db: Db, userId: string, o: Body) {
   const skills = list(o, "skills", 30, "At most 30 skills");
@@ -253,13 +250,13 @@ async function saveSkills(db: Db, userId: string, o: Body) {
     const name = typeof raw === "string" ? raw.trim() : "";
     if (!name || [...name].length > 40) throw bad("Skills must be 1 to 40 characters");
     // a skill typed for the first time waits for approval before it is suggested to anyone else
-    await db.execute("INSERT INTO gcode_skills (name, status, created_by) VALUES (:name, 'PENDING', :userId::numeric) ON CONFLICT DO NOTHING", {
+    await db.execute("INSERT INTO gcode_skills (name, status, created_by) VALUES (:name, 'PENDING', :userId) ON CONFLICT DO NOTHING", {
       name,
       userId,
     });
     await db.execute(
       `INSERT INTO gcode_profile_skills (user_id, skill_id)
-       SELECT :userId::numeric, id FROM gcode_skills WHERE name_key = lower(:name) ON CONFLICT DO NOTHING`,
+       SELECT CAST(:userId AS uuid), id FROM gcode_skills WHERE name_key = lower(:name) ON CONFLICT DO NOTHING`,
       { userId, name },
     );
   }
@@ -272,7 +269,7 @@ async function saveDomains(db: Db, userId: string, o: Body) {
   for (const raw of domains) {
     const domain = await domainId(db, typeof raw === "string" && raw.trim() ? raw.trim() : null);
     if (domain === null) throw bad("Unknown domain");
-    await db.execute("INSERT INTO gcode_expert_domains (user_id, domain_id) VALUES (:userId::numeric, :domain) ON CONFLICT DO NOTHING", {
+    await db.execute("INSERT INTO gcode_expert_domains (user_id, domain_id) VALUES (:userId, :domain) ON CONFLICT DO NOTHING", {
       userId,
       domain,
     });
@@ -289,7 +286,7 @@ async function saveRows(db: Db, userId: string, o: Body, key: string, max: numbe
     const values = Object.fromEntries(columns.map(([from, column, longest]) => [column, str(entry, from, longest)]));
     await db.execute(
       `INSERT INTO ${table} (user_id, ${columns.map(([, c]) => c).join(", ")}, sort_order)
-       VALUES (:userId::numeric, ${columns.map(([, c]) => `:${c}`).join(", ")}, :sort)`,
+       VALUES (:userId, ${columns.map(([, c]) => `:${c}`).join(", ")}, :sort)`,
       { userId, ...values, sort: i },
     );
   }
@@ -313,7 +310,7 @@ async function saveServices(db: Db, userId: string, o: Body) {
         db,
         `INSERT INTO gcode_services (user_id, service_type_id, description, duration_min, buffer_min, rate_minor,
                                      window_mode, window_start, window_end, sort_order)
-         VALUES (:userId::numeric, :type, :description, :duration, :buffer, :rate, :mode, :starts::date, :ends::date, :sort)
+         VALUES (:userId, :type, :description, :duration, :buffer, :rate, :mode, :starts::date, :ends::date, :sort)
          RETURNING id`,
         {
           userId, type, description: str(s, "contribution", 500), duration, buffer,
@@ -345,7 +342,7 @@ async function saveServices(db: Db, userId: string, o: Body) {
     const to = day(str(entry, "to", 10));
     if (from === null || to === null) throw bad("Dates must be YYYY-MM-DD");
     if (to < from) throw bad("A days-off range ends before it starts");
-    await db.execute("INSERT INTO gcode_days_off (user_id, date_from, date_to) VALUES (:userId::numeric, :starts::date, :ends::date)", {
+    await db.execute("INSERT INTO gcode_days_off (user_id, date_from, date_to) VALUES (:userId, :starts::date, :ends::date)", {
       userId, starts: from, ends: to,
     });
   }
@@ -363,11 +360,11 @@ const PLAIN: [string, "gcode_users" | "gcode_profiles", string, number][] = [
 /** `column = value` on the caller's own row. Table and column names are only ever ones written in this file. */
 async function set(db: Db, table: string, column: string, value: string | number | null, userId: string) {
   const touched = table === "gcode_users" ? `, updated_at = ${UTC_NOW}` : "";
-  await db.execute(`UPDATE ${table} SET ${column} = :value${touched} WHERE user_id = :userId::numeric`, { value, userId });
+  await db.execute(`UPDATE ${table} SET ${column} = :value${touched} WHERE user_id = :userId`, { value, userId });
 }
 
 async function saveCompany(db: Db, userId: string, o: Body) {
-  await db.execute("INSERT INTO gcode_startup_details (user_id) VALUES (:userId::numeric) ON CONFLICT DO NOTHING", { userId });
+  await db.execute("INSERT INTO gcode_startup_details (user_id) VALUES (:userId) ON CONFLICT DO NOTHING", { userId });
   const save = (column: string, value: string | number | null) => set(db, "gcode_startup_details", column, value, userId);
   if (has(o, "stage")) await save("stage_id", await idByName(db, "gcode_startup_stages", str(o, "stage", 60), "Unknown startup stage"));
   if (has(o, "funding")) await save("funding_id", await idByName(db, "gcode_funding_statuses", str(o, "funding", 60), "Unknown funding status"));
@@ -434,7 +431,7 @@ async function saveSection(db: Db, userId: string, section: string, body: Body) 
   } else if (section === "company") {
     await saveCompany(db, userId, o);
   } else if (section === "info") {
-    await db.execute("INSERT INTO gcode_institution_details (user_id) VALUES (:userId::numeric) ON CONFLICT DO NOTHING", { userId });
+    await db.execute("INSERT INTO gcode_institution_details (user_id) VALUES (:userId) ON CONFLICT DO NOTHING", { userId });
     if (has(o, "instName")) await set(db, "gcode_profiles", "display_name", str(o, "instName", 150), userId);
     if (has(o, "instType")) {
       const type = await idByName(db, "gcode_institution_types", str(o, "instType", 60), "Unknown institution type");
@@ -447,12 +444,12 @@ async function saveSection(db: Db, userId: string, section: string, body: Body) 
     const email = str(o, "cEmail", 254);
     const phone = str(o, "cPhone", 20);
     if (name !== null || email !== null || phone !== null) {
-      await db.execute("INSERT INTO gcode_profile_contacts (user_id, name, email, phone, sort_order) VALUES (:userId::numeric, :name, :email, :phone, 0)", {
+      await db.execute("INSERT INTO gcode_profile_contacts (user_id, name, email, phone, sort_order) VALUES (:userId, :name, :email, :phone, 0)", {
         userId, name, email, phone,
       });
     }
   }
-  await db.execute(`UPDATE gcode_profiles SET updated_at = ${UTC_NOW} WHERE user_id = :userId::numeric`, { userId });
+  await db.execute(`UPDATE gcode_profiles SET updated_at = ${UTC_NOW} WHERE user_id = :userId`, { userId });
   await recompute(db, userId);
 }
 
@@ -461,17 +458,17 @@ async function setPublished(db: Db, userId: string, publish: boolean) {
   await ensureProfile(db, userId);
   await recompute(db, userId);
   if (!publish) {
-    await db.execute(`UPDATE gcode_profiles SET published = 'N', published_at = NULL, updated_at = ${UTC_NOW} WHERE user_id = :userId::numeric`, { userId });
+    await db.execute(`UPDATE gcode_profiles SET published = 'N', published_at = NULL, updated_at = ${UTC_NOW} WHERE user_id = :userId`, { userId });
     return;
   }
   const row = await db.queryOne<{ completeness: number; off: number }>(
-    `SELECT completeness, CASE WHEN deactivated_at IS NULL THEN 0 ELSE 1 END AS off FROM gcode_profiles WHERE user_id = :userId::numeric`,
+    `SELECT completeness, CASE WHEN deactivated_at IS NULL THEN 0 ELSE 1 END AS off FROM gcode_profiles WHERE user_id = :userId`,
     { userId },
   );
   if (!row || row.completeness < 100) throw new ServiceError(409, "Finish your profile before you publish");
   if (row.off === 1) throw new ServiceError(409, "Reactivate your account before you publish");
   await db.execute(
-    `UPDATE gcode_profiles SET published = 'Y', published_at = coalesce(published_at, now()), updated_at = ${UTC_NOW} WHERE user_id = :userId::numeric`,
+    `UPDATE gcode_profiles SET published = 'Y', published_at = coalesce(published_at, now()), updated_at = ${UTC_NOW} WHERE user_id = :userId`,
     { userId },
   );
 }
@@ -481,7 +478,7 @@ async function account(db: Db, userId: string) {
   const u = await db.queryOne<{ full_name: string; email: string; phone: string | null; verified: string | null; since: string | null; off: number }>(
     `SELECT u.full_name, u.email, u.phone, u.is_phone_verified AS verified, to_char(u.created_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS since,
             (SELECT count(*) FROM gcode_profiles p WHERE p.user_id = u.user_id AND p.deactivated_at IS NOT NULL) AS off
-       FROM gcode_users u WHERE u.user_id = :userId::numeric`,
+       FROM gcode_users u WHERE u.user_id = :userId`,
     { userId },
   );
   if (!u) throw new ServiceError(404, "Unauthorized");
@@ -501,9 +498,9 @@ async function setActive(db: Db, userId: string, active: boolean) {
   await ensureProfile(db, userId);
   await db.execute(
     active
-      ? `UPDATE gcode_profiles SET deactivated_at = NULL, updated_at = ${UTC_NOW} WHERE user_id = :userId::numeric`
+      ? `UPDATE gcode_profiles SET deactivated_at = NULL, updated_at = ${UTC_NOW} WHERE user_id = :userId`
       : `UPDATE gcode_profiles SET deactivated_at = coalesce(deactivated_at, now()), published = 'N', published_at = NULL,
-                updated_at = ${UTC_NOW} WHERE user_id = :userId::numeric`,
+                updated_at = ${UTC_NOW} WHERE user_id = :userId`,
     { userId },
   );
   return account(db, userId);
@@ -527,9 +524,9 @@ async function saveFile(db: Db, userId: string, kind: string, o: Body) {
     // the app has already put the photo in object storage; only an address under the configured bucket is accepted
     if (kind !== "photo") throw bad("That file type is not allowed here");
     object = str(o, "url", 500);
-    const base = await db.queryOne<{ secret_value: string }>("SELECT secret_value FROM gcode_app_secrets WHERE secret_name = 'PROFILE_PHOTO_BASE_URL'");
-    if (!base?.secret_value) throw bad("Photo storage is not configured (setting PROFILE_PHOTO_BASE_URL)");
-    if (object === null || !object.startsWith(base.secret_value)) throw bad("Unknown photo address");
+    const base = setting("PROFILE_PHOTO_BASE_URL");
+    if (!base) throw bad("Photo storage is not configured (setting PROFILE_PHOTO_BASE_URL)");
+    if (object === null || !object.startsWith(base)) throw bad("Unknown photo address");
   } else {
     const data = typeof o.data === "string" ? o.data.replace(/[^A-Za-z0-9+/=]/g, "") : "";
     if (!data.length || data.length % 4 !== 0) throw bad("File data is not valid base64");
@@ -542,7 +539,7 @@ async function saveFile(db: Db, userId: string, kind: string, o: Body) {
   const key = randomBytes(16).toString("hex");
   await db.execute(
     `INSERT INTO gcode_profile_files (user_id, kind, name, mime, content, object_url, public_key)
-     VALUES (:userId::numeric, :kind, :name, :mime, :content, :object, :key)
+     VALUES (:userId, :kind, :name, :mime, :content, :object, :key)
      ON CONFLICT (user_id, kind) DO UPDATE SET name = excluded.name, mime = excluded.mime, content = excluded.content,
        object_url = excluded.object_url, public_key = excluded.public_key, created_at = ${UTC_NOW}`,
     { userId, kind, name, mime, content, object, key },

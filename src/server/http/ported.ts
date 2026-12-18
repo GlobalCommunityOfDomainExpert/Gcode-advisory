@@ -1,3 +1,4 @@
+import { USER_ID } from "../../lib/user-id";
 import { userExists } from "../auth/user-exists";
 import { isPostgres } from "../db/dialect";
 import { transaction } from "../db/transaction";
@@ -95,7 +96,7 @@ async function runBooking(method: string, pathname: string, query: string, userI
 // only GETs so far; the first match wins, so fixed paths come before ones with a parameter
 const GET: Ported[] = [
   { pattern: /^\/directory\/experts$/, auth: "user", run: (_, q) => directoryService.search(parseDirectoryParams(q)) },
-  { pattern: /^\/directory\/experts\/([0-9]{1,40})$/, auth: "user", run: (id) => directoryService.expert(id) },
+  { pattern: new RegExp(`^/directory/experts/(${USER_ID})$`), auth: "user", run: (id) => directoryService.expert(id) },
   { pattern: /^\/directory\/filters$/, auth: "user", run: () => directoryService.filters() },
   { pattern: /^\/directory\/guest$/, auth: "guest", run: (_, q) => directoryService.guestSearch(parseDirectoryParams(q, true)) },
   { pattern: /^\/directory\/guest-filters$/, auth: "guest", run: () => directoryService.filters() },
