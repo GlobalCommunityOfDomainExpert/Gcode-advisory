@@ -7,7 +7,7 @@ import { Button, Input } from "@/components/atoms";
 import { Banner, FormField, ToggleGroup } from "@/components/molecules";
 import { SettingGroup } from "@/components/domain";
 import type { PayoutAccount } from "@/lib/booking/types";
-import { withBase } from "@/lib/base-path";
+import { savePayoutAccount } from "@/lib/booking/client";
 
 /** The expert's payout account, inside Account settings. Details go to our payment partner once; we keep only a masked label. Earnings live on the Payouts page. */
 export function PayoutAccountSettings({ account }: { account: PayoutAccount }) {
@@ -26,25 +26,17 @@ export function PayoutAccountSettings({ account }: { account: PayoutAccount }) {
     if (busy) return;
     setBusy(true);
     setError(null);
-    try {
-      const res = await fetch(withBase("/api/payout/account"), {
-        method: "PUT",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(method === "UPI" ? { method, holderName, upiId } : { method, holderName, accountNo, ifsc }),
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error ?? "Something went wrong. Please try again.");
-      setSaved(json as PayoutAccount);
-      setAccountNo("");
-      setUpiId("");
-      setEditing(false);
-      router.refresh();
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : "Network problem. Check your connection and try again.");
-    } finally {
-      setBusy(false);
+    const res = await savePayoutAccount(method === "UPI" ? { method, holderName, upiId } : { method, holderName, accountNo, ifsc });
+    setBusy(false);
+    if (!res.ok || !res.data) {
+      setError(res.error ?? "Something went wrong. Please try again.");
+      return;
     }
+    setSaved(res.data);
+    setAccountNo("");
+    setUpiId("");
+    setEditing(false);
+    router.refresh();
   }
 
   const where = saved.method === "UPI" ? saved.upiMasked : `Bank account ending ${saved.accountLast4}${saved.ifsc ? ` (${saved.ifsc})` : ""}`;

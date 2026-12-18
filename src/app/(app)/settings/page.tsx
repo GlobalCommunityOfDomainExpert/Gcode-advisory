@@ -6,7 +6,6 @@ import { PageHeader } from "@/components/layout";
 import { Avatar, Badge, ButtonLink, Icon } from "@/components/atoms";
 import { Banner } from "@/components/molecules";
 import { SettingGroup, ValueLine, VisibilityTag } from "@/components/domain";
-import { backend } from "@/lib/server/backend";
 import { loadProfile } from "@/lib/server/profile";
 import { attempt } from "@/lib/server/attempt";
 import { profileService } from "@/server/modules/profile/profile.service";
@@ -15,7 +14,7 @@ import { sharedAuthPage } from "@/lib/server/env";
 import { ROLE_BY_NAME, ROLE_LABEL } from "@/lib/profile/types";
 import type { NotificationPrefs } from "@/lib/notifications/types";
 import { notificationsService } from "@/server/modules/notifications/notifications.service";
-import type { PayoutAccount } from "@/lib/booking/types";
+import { payoutService } from "@/server/modules/payout/payout.service";
 import { DangerZone } from "./_components/danger-zone";
 import { NotificationSettings } from "./_components/notification-settings";
 import { PasswordReset } from "./_components/password-reset";
@@ -62,7 +61,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     attempt(() => profileService.account(session.userId), "settings"),
     role ? loadProfile({ session, role }) : null,
     current.id === "notifications" ? loadNotificationPrefs(session.userId) : null,
-    current.id === "payouts" && isExpert ? backend<PayoutAccount>("/payouts/account", { token: session.token }) : null,
+    current.id === "payouts" && isExpert ? attempt(() => payoutService.account(session.userId), "settings") : null,
   ]);
 
   if (!res.ok) {

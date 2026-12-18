@@ -8,13 +8,8 @@ import { Banner } from "@/components/molecules";
 import type { ReactNode } from "react";
 import { fmtDay, fmtTime, rupees } from "@/lib/booking/time";
 import type { BookingView } from "@/lib/booking/types";
-import { withBase } from "@/lib/base-path";
-
-type Verdict = "PAID" | "FAILED" | "PENDING" | "EXPIRED" | "ERROR";
-interface Verified {
-  booking: BookingView;
-  payment: Verdict;
-}
+import { verifyPayment } from "@/lib/booking/client";
+import type { PaymentVerification as Verified } from "@/server/modules/payments/payments.schemas";
 
 const POLL_MS = 3000;
 const GIVE_UP_AFTER = 10; // tries: about 30 seconds, then we tell them it can take a few minutes and they will be emailed
@@ -33,26 +28,16 @@ export function PaymentReturn({ orderId }: { orderId: string | null }) {
     if (!orderId) return;
     let cancelled = false;
     async function check(n: number) {
-      try {
-        const res = await fetch(withBase("/api/payments/verify"), {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ orderId }),
-        });
-        const json = await res.json().catch(() => null);
-        if (cancelled) return;
-        if (!res.ok) {
-          setError(json?.error ?? "We couldn’t check your payment. Please refresh the page.");
-          return;
-        }
-        setResult(json as Verified);
-        setTries(n + 1);
-        const v = (json as Verified).payment;
-        if ((v === "PENDING" || v === "ERROR") && n + 1 < GIVE_UP_AFTER) timer.current = setTimeout(() => check(n + 1), POLL_MS);
-      } catch {
-        if (!cancelled) setError("Network problem. Check your connection and refresh the page.");
+      const res = await verifyPayment(orderId as string);
+      if (cancelled) return;
+      if (!res.ok || !res.data) {
+        setError(res.status === 0 ? "Network problem. Check your connection and refresh the page." : (res.error ?? "We couldn’t check your payment. Please refresh the page."));
+        return;
       }
+      setResult(res.data);
+      setTries(n + 1);
+      const v = res.data.payment;
+      if ((v === "PENDING" || v === "ERROR") && n + 1 < GIVE_UP_AFTER) timer.current = setTimeout(() => check(n + 1), POLL_MS);
     }
     void check(0);
     return () => {

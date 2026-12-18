@@ -52,7 +52,7 @@ export default async function PublicExpertPage({ params, searchParams }: { param
   let rescue: { serviceId: number; href: string } | undefined;
   const viewOnly = !!session && isBrowseOnly(session.roleName);
   if (session && !viewOnly && session.userId !== res.data.userId) {
-    const found = await findRescueOffer(session.token, res.data.userId);
+    const found = await findRescueOffer(session.userId, res.data.userId);
     if (found) {
       // the service on this page that is the paid session: its button carries on with that, instead of starting a new booking
       rescue = { serviceId: found.offer.serviceId, href: `/experts/${slug}?keep=1` };

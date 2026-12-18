@@ -6,9 +6,8 @@ import { Wordmark } from "@/components/layout/wordmark";
 import { Badge } from "@/components/atoms";
 import { Banner, EmptyState } from "@/components/molecules";
 import { fmtDay, fmtTime, rupees } from "@/lib/booking/time";
-import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
-import type { Receipt } from "@/lib/booking/types";
+import { attempt, bookingService } from "@/server/modules/booking/booking.service";
 import { PrintButton } from "./print-button";
 
 export const metadata: Metadata = { title: "Receipt" };
@@ -41,7 +40,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   if (!/^\d{1,18}$/.test(id)) notFound();
 
-  const res = await backend<Receipt>(`/bookings/${id}/receipt`, { token: session.token });
+  const res = await attempt(bookingService.receipt(session.userId, id));
   if (!res.ok) {
     if (res.status === 404) notFound();
     return <EmptyState icon={ReceiptIcon} title="We couldn’t load this receipt" description="Please refresh the page in a moment." />;

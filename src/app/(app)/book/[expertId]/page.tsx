@@ -57,7 +57,7 @@ export default async function BookPage({ params, searchParams }: { params: Promi
 
   // A paid session that was not kept can be carried on with this expert. That service must not start a new booking (it would ask
   // for payment again): it goes to the expert's page, which continues the paid session. The other services book as usual.
-  const found = await findRescueOffer(session.token, expert.userId);
+  const found = await findRescueOffer(session.userId, expert.userId);
   const rescue = found ? { serviceId: found.offer.serviceId, href: `/experts/${expert.slug}?keep=1` } : undefined;
   if (rescue && (wanted?.id === rescue.serviceId || expert.services.every((s) => s.id === rescue.serviceId))) redirect(rescue.href);
   const initial = wanted ?? expert.services.find((s) => s.id !== rescue?.serviceId) ?? expert.services[0];
