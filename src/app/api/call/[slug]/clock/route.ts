@@ -1,6 +1,6 @@
 import { fail, isResponse, json } from "@/lib/server/guard";
 import { relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { CallClockInfo } from "@/lib/booking/types";
 
@@ -12,6 +12,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   if (isResponse(ctx)) return ctx;
   const slug = (await params).slug.toLowerCase();
   if (!SLUG.test(slug)) return fail("We couldn’t find that session.", 404);
-  const res = await ords<CallClockInfo>(`/bookings/call/${slug}/clock`, { token: ctx.session.token });
+  const res = await backend<CallClockInfo>(`/bookings/call/${slug}/clock`, { token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }

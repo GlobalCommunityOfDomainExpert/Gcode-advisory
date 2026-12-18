@@ -1,8 +1,8 @@
 import type { NextResponse } from "next/server";
 import { fail } from "./guard";
-import type { OrdsResult } from "./ords";
+import type { BackendResult } from "./backend";
 
-type Failed = Extract<OrdsResult<unknown>, { ok: false }>;
+type Failed = Extract<BackendResult<unknown>, { ok: false }>;
 
 /**
  * Turns a failed backend call into our own response. The booking backend words its 400, 404 and 409 answers for
@@ -12,7 +12,7 @@ type Failed = Extract<OrdsResult<unknown>, { ok: false }>;
 export function relayError(res: Failed): NextResponse {
   if (res.status === 401) return fail("Please sign in again.", 401);
   if ([400, 403, 404, 409].includes(res.status)) {
-    // ORDS' own error pages come back as "HTTP 404": not a message anyone should read.
+    // A bare status comes back as "HTTP 404": not a message anyone should read.
     return fail(/^HTTP \d+$/.test(res.message) ? "We couldn’t find that." : res.message, res.status);
   }
   return fail("Something went wrong. Please try again.", 502);

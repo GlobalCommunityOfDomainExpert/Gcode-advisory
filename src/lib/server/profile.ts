@@ -3,7 +3,7 @@ import { completion } from "@/lib/profile/config";
 import { normalizeDoc } from "@/lib/profile/sections";
 import { ROLE_BY_NAME, type Completion, type ProfileDoc, type ProfileRole } from "@/lib/profile/types";
 import { fail } from "./guard";
-import { ords } from "./ords";
+import { backend } from "./backend";
 import { getSession, type Session } from "./session";
 
 export interface ProfileContext {
@@ -27,7 +27,7 @@ export interface ProfileView {
 
 /** Reads the caller's profile from the backend (identified by their token) and normalises it. */
 export async function loadProfile(ctx: ProfileContext): Promise<ProfileView | null> {
-  const res = await ords<unknown>("/profiles/me", { token: ctx.session.token });
+  const res = await backend<unknown>("/profiles/me", { token: ctx.session.token });
   if (!res.ok) return null;
   const profile = normalizeDoc(res.data, ctx.role, ctx.session.fullName);
   return { profile, completion: completion(profile) };
@@ -39,7 +39,7 @@ export async function loadProfile(ctx: ProfileContext): Promise<ProfileView | nu
  */
 export async function enforcePublishGate(ctx: ProfileContext, view: ProfileView): Promise<ProfileView> {
   if (!view.profile.published || view.completion.pct === 100) return view;
-  await ords("/profiles/me/publish", { method: "DELETE", token: ctx.session.token });
+  await backend("/profiles/me/publish", { method: "DELETE", token: ctx.session.token });
   const profile = { ...view.profile, published: false };
   return { profile, completion: view.completion };
 }

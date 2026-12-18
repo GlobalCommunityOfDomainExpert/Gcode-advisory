@@ -1,7 +1,7 @@
 import { checkOrigin, fail, isResponse, json, limited } from "@/lib/server/guard";
 import { relayError } from "@/lib/server/booking";
 import { resolveCall } from "@/lib/server/meeting";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { JoinInfo } from "@/lib/booking/types";
 
@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const blocked = await limited([[`call:join:${ctx.session.userId}`, 120, 10 * 60]]);
   if (blocked) return blocked;
 
-  const res = await ords<JoinInfo>(`/bookings/call/${slug}`, { token: ctx.session.token });
+  const res = await backend<JoinInfo>(`/bookings/call/${slug}`, { token: ctx.session.token });
   if (!res.ok) return relayError(res);
   const info = res.data;
 

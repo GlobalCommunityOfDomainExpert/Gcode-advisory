@@ -1,6 +1,6 @@
 import { isResponse, json, limited, readJson } from "@/lib/server/guard";
-import { relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { asUser } from "@/server/http/direct-handler";
+import { notificationsService } from "@/server/modules/notifications/notifications.service";
 import { requireProfile } from "@/lib/server/profile";
 
 /** Marks notifications as read: POST /api/notifications/read { id } for one, {} for all. Only the caller's own. */
@@ -15,6 +15,5 @@ export async function POST(request: Request) {
 
   const blocked = await limited([[`notifications:mark:${ctx.session.userId}`, 120, 10 * 60]]);
   if (blocked) return blocked;
-  const res = await ords<{ ok: boolean }>("/notifications/read", { body: id === undefined ? {} : { id }, token: ctx.session.token });
-  return res.ok ? json({ ok: true }) : relayError(res);
+  return asUser(ctx.session.userId, "notifications:read", () => notificationsService.markRead(ctx.session.userId, id));
 }

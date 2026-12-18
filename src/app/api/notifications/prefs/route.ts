@@ -1,6 +1,6 @@
-import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
-import { relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { fail, isResponse, limited, readJson } from "@/lib/server/guard";
+import { asUser } from "@/server/http/direct-handler";
+import { notificationsService } from "@/server/modules/notifications/notifications.service";
 import { requireProfile } from "@/lib/server/profile";
 import type { NotificationPrefs } from "@/lib/notifications/types";
 
@@ -12,8 +12,7 @@ export async function GET() {
   if (isResponse(ctx)) return ctx;
   const blocked = await limited([[`notifications:prefs:${ctx.session.userId}`, 120, 10 * 60]]);
   if (blocked) return blocked;
-  const res = await ords<NotificationPrefs>("/notifications/prefs", { token: ctx.session.token });
-  return res.ok ? json(res.data) : relayError(res);
+  return asUser(ctx.session.userId, "notifications:prefs", () => notificationsService.prefs(ctx.session.userId));
 }
 
 /** Changes any of the five settings; the rest keep their value. Checked here and again in the database. */
@@ -40,6 +39,5 @@ export async function PUT(request: Request) {
 
   const blocked = await limited([[`notifications:prefs-write:${ctx.session.userId}`, 60, 10 * 60]]);
   if (blocked) return blocked;
-  const res = await ords<NotificationPrefs>("/notifications/prefs", { method: "PUT", body: patch, token: ctx.session.token });
-  return res.ok ? json(res.data) : relayError(res);
+  return asUser(ctx.session.userId, "notifications:prefs-write", () => notificationsService.savePrefs(ctx.session.userId, patch));
 }

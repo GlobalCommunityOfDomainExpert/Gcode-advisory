@@ -3,7 +3,7 @@ import { createRateLimitRepository } from "@globalcommunityofdomainexpert/rate-l
 /**
  * Fixed-window attempt limiter, counted in the database (GCODE_RATE_LIMITS, through the shared rate-limit package), so every
  * server instance shares one count, as in Gcode-Events and gcode.in. If the database can't be reached (or isn't configured,
- * e.g. local work through ORDS only) it falls back to a count held in this process, so a database problem never blocks a
+ * e.g. local work with no database) it falls back to a count held in this process, so a database problem never blocks a
  * request and never leaves a route without a limit. Pair a per-IP key with a per-account key: one attacker can't grind one
  * account from many places for free, and can't lock a victim out of everything from one place.
  */

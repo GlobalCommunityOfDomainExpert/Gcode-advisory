@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { CashfreeError, cashfree, toMinor, type Cashfree } from "@globalcommunityofdomainexpert/cashfree";
 import { siteUrl } from "./env";
-import { ords, type OrdsResult } from "./ords";
+import { backend, type BackendResult } from "./backend";
 import type { PaymentOrder, PayoutAccount } from "@/lib/booking/types";
 
 /**
@@ -17,14 +17,14 @@ import type { PaymentOrder, PayoutAccount } from "@/lib/booking/types";
  *   processPayouts  create or check each queued expert payout, report the result.
  */
 
-export type ServerApi = <T>(path: string, body?: unknown, method?: "GET" | "POST") => Promise<OrdsResult<T>>;
+export type ServerApi = <T>(path: string, body?: unknown, method?: "GET" | "POST") => Promise<BackendResult<T>>;
 
-/** The default backend call: ORDS with the payment server key. */
+/** The default backend call, carrying the payment server key. */
 export function serverApi(): ServerApi {
   return (path, body, method) => {
     const key = process.env.PAYMENT_SERVER_KEY;
     if (!key) return Promise.resolve({ ok: false, status: 503, message: "PAYMENT_SERVER_KEY is not set" } as const);
-    return ords(path, { method: method ?? (body === undefined ? "GET" : "POST"), body, headers: { "X-Server-Key": key } });
+    return backend(path, { method: method ?? (body === undefined ? "GET" : "POST"), body, headers: { "X-Server-Key": key } });
   };
 }
 
@@ -41,10 +41,10 @@ interface Intent extends Partial<PaymentOrder> {
 export const ORDER_ID = /^GCB(\d{1,18})N(\d{1,3})$/;
 export const bookingOfOrder = (orderId: string): string | null => ORDER_ID.exec(orderId)?.[1] ?? null;
 
-export type StartResult = { ok: true; data: PaymentOrder & { checkoutMode?: "sandbox" | "production" } } | Extract<OrdsResult<never>, { ok: false }>;
+export type StartResult = { ok: true; data: PaymentOrder & { checkoutMode?: "sandbox" | "production" } } | Extract<BackendResult<never>, { ok: false }>;
 
 /** POST /api/booking/:id/pay. With the STUB gateway the database does everything; with Cashfree this creates the order. */
-export async function startPayment(token: string, bookingId: string, cf: Cashfree | null = cashfree(), api: ServerApi = serverApi(), origin?: string, call = ords): Promise<StartResult> {
+export async function startPayment(token: string, bookingId: string, cf: Cashfree | null = cashfree(), api: ServerApi = serverApi(), origin?: string, call = backend): Promise<StartResult> {
   origin ??= await siteUrl();
   const first = await call<Intent | PaymentOrder>(`/bookings/${bookingId}/pay`, { method: "POST", body: {}, token });
   if (!first.ok) return first;
@@ -104,7 +104,7 @@ interface EventArgs {
 
 export type EventResult = "OK" | "DUPLICATE" | "IGNORED" | "MISMATCH" | "ERROR";
 
-async function report(api: ServerApi, e: EventArgs): Promise<OrdsResult<{ result: EventResult }>> {
+async function report(api: ServerApi, e: EventArgs): Promise<BackendResult<{ result: EventResult }>> {
   return api<{ result: EventResult }>("/payments/events", e);
 }
 
@@ -336,9 +336,9 @@ export async function savePayoutAccount(
   who: { token: string; email?: string },
   input: PayoutAccountInput,
   cf: Cashfree | null = cashfree(),
-  call = ords,
+  call = backend,
   key = process.env.PAYMENT_SERVER_KEY,
-): Promise<OrdsResult<PayoutAccount>> {
+): Promise<BackendResult<PayoutAccount>> {
   const holderName = input.holderName.trim();
   if (holderName.length < 2 || holderName.length > 120) return fail(400, "Enter the account holder's name");
   let upiId: string | undefined;

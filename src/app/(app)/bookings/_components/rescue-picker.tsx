@@ -94,46 +94,48 @@ export function RescuePicker({
     >
       <div className="space-y-6">
         <p className="text-small text-success font-medium">Same price. Nothing more to pay: your {rupees(booking.priceMinor)} moves with the session.</p>
-        <div className="grid gap-x-10 gap-y-6 md:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
-          <section>
-            <p className="text-small text-text-secondary mb-3 font-semibold">Date</p>
-            <Calendar y={ym.y} m={ym.m} today={today} counts={counts} selected={day} onPick={pickDay} onMonth={(y, m) => setYm({ y, m })} />
-            {daysRes && !daysRes.ok && <p className="text-small text-danger mt-3">{daysRes.error}</p>}
-          </section>
-          <section>
-            <p className="text-small text-text-secondary mb-3 font-semibold">Time</p>
-            {!day ? (
-              <p className="text-small text-text-secondary">Pick a date to see the available times.</p>
-            ) : slots === null ? (
-              <div className="text-small text-text-secondary flex items-center gap-2">
-                <Spinner /> Loading times…
-              </div>
-            ) : slots.length === 0 ? (
-              <p className="text-small text-text-secondary">No times left on {fmtDayLong(day)}. Try another date.</p>
-            ) : (
-              <>
-                <p className="text-body text-text-primary mb-3 font-semibold">{fmtDayLong(day)}</p>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {slots.map((s) => (
-                    <button
-                      key={s.startAt}
-                      type="button"
-                      aria-pressed={s.startAt === slotAt}
-                      onClick={() => setSlotAt(s.startAt)}
-                      className={cn(
-                        "text-small rounded-sm border px-3 py-2.5 font-semibold transition-colors",
-                        focusRing,
-                        s.startAt === slotAt ? "border-primary bg-primary text-white" : "border-border-hover bg-surface-light text-text-primary hover:border-primary",
-                      )}
-                    >
-                      {fmtTime(s.startAt)}
-                    </button>
-                  ))}
+        <div className="@container">
+          <div className="grid gap-x-10 gap-y-6 @xl:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
+            <section>
+              <p className="text-small text-text-secondary mb-3 font-semibold">Date</p>
+              <Calendar y={ym.y} m={ym.m} today={today} counts={counts} selected={day} onPick={pickDay} onMonth={(y, m) => setYm({ y, m })} />
+              {daysRes && !daysRes.ok && <p className="text-small text-danger mt-3">{daysRes.error}</p>}
+            </section>
+            <section>
+              <p className="text-small text-text-secondary mb-3 font-semibold">Time</p>
+              {!day ? (
+                <p className="text-small text-text-secondary">Pick a date to see the available times.</p>
+              ) : slots === null ? (
+                <div className="text-small text-text-secondary flex items-center gap-2">
+                  <Spinner /> Loading times…
                 </div>
-                <p className="text-small text-text-secondary mt-3">Times are shown in India Standard Time (IST).</p>
-              </>
-            )}
-          </section>
+              ) : slots.length === 0 ? (
+                <p className="text-small text-text-secondary">No times left on {fmtDayLong(day)}. Try another date.</p>
+              ) : (
+                <>
+                  <p className="text-body text-text-primary mb-3 font-semibold">{fmtDayLong(day)}</p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {slots.map((s) => (
+                      <button
+                        key={s.startAt}
+                        type="button"
+                        aria-pressed={s.startAt === slotAt}
+                        onClick={() => setSlotAt(s.startAt)}
+                        className={cn(
+                          "text-small rounded-sm border px-3 py-2.5 font-semibold transition-colors",
+                          focusRing,
+                          s.startAt === slotAt ? "border-primary bg-primary text-white" : "border-border-hover bg-surface-light text-text-primary hover:border-primary",
+                        )}
+                      >
+                        {fmtTime(s.startAt)}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-small text-text-secondary mt-3">Times are shown in India Standard Time (IST).</p>
+                </>
+              )}
+            </section>
+          </div>
         </div>
         {error && <p className="text-small text-danger">{error}</p>}
       </div>

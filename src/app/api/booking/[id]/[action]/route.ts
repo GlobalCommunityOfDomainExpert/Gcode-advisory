@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
 import { isNumericId, relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { BookingView } from "@/lib/booking/types";
 
@@ -31,6 +31,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     payload = { reason, note };
   }
 
-  const res = await ords<BookingView>(`/bookings/${id}/${action}`, { method: "POST", body: payload, token: ctx.session.token });
+  const res = await backend<BookingView>(`/bookings/${id}/${action}`, { method: "POST", body: payload, token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }

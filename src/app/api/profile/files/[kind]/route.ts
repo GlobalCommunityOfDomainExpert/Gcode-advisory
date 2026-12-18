@@ -1,6 +1,6 @@
 import { checkOrigin, fail, isResponse, json, limited } from "@/lib/server/guard";
 import { enforcePublishGate, loadProfile, requireProfile, view } from "@/lib/server/profile";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { photoStorageOn, uploadProfilePhoto } from "@/lib/server/photo-storage";
 import { fileKindsFor } from "@/lib/profile/sections";
 import type { FileKind } from "@/lib/profile/types";
@@ -72,7 +72,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ kin
     }
   }
 
-  const saved = await ords(`/profiles/me/files/${kind}`, {
+  const saved = await backend(`/profiles/me/files/${kind}`, {
     method: "PUT",
     body: { name, contentType: MIME[type], ...(url ? { url } : { data: Buffer.from(bytes).toString("base64") }) },
     token: ctx.session.token,

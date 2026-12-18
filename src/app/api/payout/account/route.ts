@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson, str } from "@/lib/server/guard";
 import { relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { savePayoutAccount } from "@/lib/server/payments";
 import { requireProfile } from "@/lib/server/profile";
 import type { PayoutAccount } from "@/lib/booking/types";
@@ -9,7 +9,7 @@ import type { PayoutAccount } from "@/lib/booking/types";
 export async function GET() {
   const ctx = await requireProfile();
   if (isResponse(ctx)) return ctx;
-  const res = await ords<PayoutAccount>("/payouts/account", { token: ctx.session.token });
+  const res = await backend<PayoutAccount>("/payouts/account", { token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }
 

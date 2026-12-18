@@ -6,17 +6,19 @@ export type ProfileRole = "expert" | "intern" | "startup" | "institute";
 export const ROLE_BY_NAME: Record<string, ProfileRole> = {
   EXPERT: "expert",
   FRESHER: "intern",
+  // gcode.in renames STARTUP to BUSINESS (same role id); tokens issued before the rename still say STARTUP
+  BUSINESS: "startup",
   STARTUP: "startup",
   INSTITUTION: "institute",
 };
 
-/** Admin accounts may look at the directory and expert pages, nothing else: no profile, booking or payouts. */
-export const isBrowseOnly = (roleName: string) => roleName === "ADMIN";
+/** Admins, and investors until their profile exists, may look at the directory and expert pages: no profile, booking or payouts. */
+export const isBrowseOnly = (roleName: string) => roleName === "ADMIN" || roleName === "INVESTOR";
 
 export const ROLE_LABEL: Record<ProfileRole, string> = {
   expert: "Domain Expert",
   intern: "Fresher / Intern",
-  startup: "Startup / MSME",
+  startup: "Business",
   institute: "Institution",
 };
 

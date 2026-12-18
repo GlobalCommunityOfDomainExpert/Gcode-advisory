@@ -10,17 +10,6 @@ function required(name: string): string {
 
 export const isProd = process.env.NODE_ENV === "production";
 
-/** ORDS base, e.g. https://host/ords/wksp_gcode2/v1 (no trailing slash). Never exposed to the browser. */
-export function ordsBaseUrl(): string {
-  return required("ORDS_BASE_URL").replace(/\/+$/, "");
-}
-
-/**
- * DB_DIRECT=true: the handlers ported in src/server/db run against the database through node-oracledb (DB_USER, DB_PASSWORD,
- * DB_CONNECT_STRING, …) instead of through ORDS. Off by default; anything not ported (sign-in and the other AUTH_PKG calls) always uses ORDS.
- */
-export const directDb = () => process.env.DB_DIRECT === "true";
-
 /** Signs the onboarding ticket cookie. At least 32 characters. */
 export function authSecret(): string {
   const secret = required("AUTH_SECRET");
@@ -94,6 +83,21 @@ export function sharedAuthUrl(): string {
 /** gcode.in's sign-in or sign-up, sending people back to this app's path (with the base path) afterwards. */
 export function sharedAuthHref(page: "sign-in" | "sign-up", appPath: string): string {
   return sharedAuthPage(`/${page}?redirect=${encodeURIComponent(`${BASE_PATH}${appPath}`)}`);
+}
+
+/**
+ * The site the visitor is actually on, for a redirect that leaves this app: gcode.in's proxy says which with
+ * x-gcode-origin (trusted only for an allowed origin), otherwise the host they asked for. Unlike siteOrigin(),
+ * NEXT_PUBLIC_SITE_URL is ignored, so a redirect never moves someone to a different domain than the one they are on.
+ */
+export async function requestOrigin(): Promise<string> {
+  const { headers } = await import("next/headers");
+  const h = await headers();
+  const proxied = originOf(h.get("x-gcode-origin"));
+  if (isAllowedOrigin(proxied)) return proxied;
+  const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "").split(",")[0].trim();
+  const proto = h.get("x-forwarded-proto") ?? (isProd ? "https" : "http");
+  return host ? `${proto}://${host}` : DEFAULT_ORIGIN;
 }
 
 /** A page on gcode.in's shared auth, e.g. "/forgot-password". */

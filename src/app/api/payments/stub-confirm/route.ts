@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
 import { relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { BookingView } from "@/lib/booking/types";
 
@@ -22,6 +22,6 @@ export async function POST(request: Request) {
   const blocked = await limited([[`booking:pay:${ctx.session.userId}`, 30, 10 * 60]]);
   if (blocked) return blocked;
 
-  const res = await ords<BookingView>(`/payments/${orderId}/stub-confirm`, { body: { outcome }, token: ctx.session.token });
+  const res = await backend<BookingView>(`/payments/${orderId}/stub-confirm`, { body: { outcome }, token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }

@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
 import { loadProfile, requireProfile, view } from "@/lib/server/profile";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 
 /** Go live. Refused below 100%: the gate is checked here from the stored profile, not from anything the browser sent. */
 export async function POST(request: Request) {
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     return fail(`Finish ${left} more section${left === 1 ? "" : "s"} before you publish.`, 409);
   }
 
-  const res = await ords("/profiles/me/publish", { method: "POST", body: {}, token: ctx.session.token });
+  const res = await backend("/profiles/me/publish", { method: "POST", body: {}, token: ctx.session.token });
   if (!res.ok) return fail("Could not publish. Please try again.", 502);
   const after = await loadProfile(ctx);
   return after ? json(view(after)) : fail("Published, but could not reload your profile.", 502);
@@ -31,7 +31,7 @@ export async function DELETE(request: Request) {
   const body = await readJson(request);
   if (isResponse(body)) return body;
 
-  const res = await ords("/profiles/me/publish", { method: "DELETE", token: ctx.session.token });
+  const res = await backend("/profiles/me/publish", { method: "DELETE", token: ctx.session.token });
   if (!res.ok) return fail("Could not unpublish. Please try again.", 502);
   const after = await loadProfile(ctx);
   return after ? json(view(after)) : fail("Unpublished, but could not reload your profile.", 502);

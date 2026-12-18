@@ -21,7 +21,7 @@ describe("routing", () => {
     expect(findRoute("POST", "/bookings")?.c.route.path).toBe("/bookings");
     expect(findRoute("PUT", "/profiles/me/skills")?.params).toEqual({ section: "skills" });
   });
-  it("leaves AUTH_PKG calls to ORDS", () => {
+  it("has no block for AUTH_PKG calls", () => {
     expect(hasDirectRoute("POST", "/auth/sign-in")).toBe(false);
     expect(hasDirectRoute("GET", "/directory/guest?term=a")).toBe(true);
   });

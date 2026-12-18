@@ -1,6 +1,6 @@
 import { fail, isResponse, json } from "@/lib/server/guard";
 import { isNumericId, relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { RescueOptions } from "@/lib/booking/types";
 
@@ -13,6 +13,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (isResponse(ctx)) return ctx;
   const { id } = await params;
   if (!isNumericId(id)) return fail("We couldn’t find that booking.", 404);
-  const res = await ords<RescueOptions>(`/bookings/${id}/rescue`, { token: ctx.session.token });
+  const res = await backend<RescueOptions>(`/bookings/${id}/rescue`, { token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }

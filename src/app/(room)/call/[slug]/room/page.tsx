@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { getSession } from "@/lib/server/session";
 import type { JoinInfo } from "@/lib/booking/types";
 import { LocalRoom } from "../_components/local-room";
@@ -17,7 +17,7 @@ export default async function LocalRoomPage({ params }: { params: Promise<{ slug
   const slug = (await params).slug.toLowerCase();
   if (!/^[a-z0-9-]{8,20}$/.test(slug)) notFound();
 
-  const res = await ords<JoinInfo>(`/bookings/call/${slug}`, { token: session.token });
+  const res = await backend<JoinInfo>(`/bookings/call/${slug}`, { token: session.token });
   if (!res.ok) notFound();
   if (res.data.state !== "OPEN" || res.data.provider !== "LOCAL") redirect(`/call/${slug}`);
 

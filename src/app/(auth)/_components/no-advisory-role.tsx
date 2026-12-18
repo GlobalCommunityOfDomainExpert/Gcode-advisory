@@ -23,20 +23,21 @@ export function NoAdvisoryRole({ email, roleName }: { email?: string; roleName: 
   }
 
   const admin = isBrowseOnly(roleName);
+  const investor = roleName === "INVESTOR";
   const who = email ? <span className="text-text-primary font-medium">{email}</span> : "This account";
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-10 text-center">
-      <h1 className="text-heading font-extrabold">{admin ? "You’re signed in as an admin" : "This account can’t use Advisory yet"}</h1>
+      <h1 className="text-heading font-extrabold">{investor ? "Investor profiles are coming soon" : admin ? "You’re signed in as an admin" : "This account can’t use Advisory yet"}</h1>
       {admin ? (
         <p className="text-body text-text-secondary mt-3">
-          {who} can browse experts here, but profiles and bookings need a Domain Expert, Intern, Startup or Institution account.
+          {who} can browse experts here{investor ? ". Your investor profile and bookings aren’t open yet." : ", but profiles and bookings need a Domain Expert, Intern, Business or Institution account."}
         </p>
       ) : (
         <>
           <p className="text-body text-text-secondary mt-3">
             {who} is signed in, but its role
-            {roleName && roleName !== "NONE" ? ` (${roleName})` : ""} is not one of the Advisory roles: Domain Expert, Intern, Startup or Institution.
+            {roleName && roleName !== "NONE" ? ` (${roleName})` : ""} is not one of the Advisory roles: Domain Expert, Intern, Business or Institution.
           </p>
           <p className="text-small text-text-secondary mt-3">Sign out and use an account with one of those roles, or contact support to have a role added to this one.</p>
         </>

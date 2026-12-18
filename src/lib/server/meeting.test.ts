@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JoinInfo } from "@/lib/booking/types";
 
-const ords = vi.fn();
-vi.mock("./ords", () => ({ ords: (...a: unknown[]) => ords(...a) }));
+const backend = vi.fn();
+vi.mock("./backend", () => ({ backend: (...a: unknown[]) => backend(...a) }));
 
 // a developer's .env.local may hold real VideoSDK keys: the default must never reach the network from a test
 vi.mock("./videosdk", async (orig) => ({ ...(await orig<typeof import("./videosdk")>()), videoSdk: () => null }));
@@ -34,7 +34,7 @@ const fakeSdk = () =>
     }) as unknown as VideoSdk & { createRoom: ReturnType<typeof vi.fn>; tokenFor: ReturnType<typeof vi.fn> };
 
 beforeEach(() => {
-  ords.mockReset();
+  backend.mockReset();
   process.env.MEETING_SERVER_KEY = "key-1";
 });
 afterEach(() => {
@@ -75,17 +75,17 @@ describe("resolveCall with VideoSDK", () => {
     const out = await resolveCall("tok", base, sdk);
     expect(out).toEqual({ kind: "unavailable", reason: "early", opensAt: "2026-10-12T04:30:00.000Z" });
     expect(sdk.createRoom).not.toHaveBeenCalled();
-    expect(ords).not.toHaveBeenCalled();
+    expect(backend).not.toHaveBeenCalled();
   });
 
   it("lets the booker in from the start with a token for their own id", async () => {
     const sdk = fakeSdk();
-    ords.mockResolvedValueOnce({ ok: true, data: { ok: true } }).mockResolvedValueOnce({ ok: true, data: { ...base, room: "room-1" } });
+    backend.mockResolvedValueOnce({ ok: true, data: { ok: true } }).mockResolvedValueOnce({ ok: true, data: { ...base, room: "room-1" } });
     at("2026-10-12T04:30:00Z");
     const out = await resolveCall("tok", base, sdk);
     expect(out).toEqual({ kind: "room", token: "jwt", roomId: "room-1" });
     expect(sdk.tokenFor).toHaveBeenCalledWith("room-1", "requester", "7-requester", expect.any(Number));
-    expect(ords.mock.calls[0][1].headers).toEqual({ "X-Server-Key": "key-1" });
+    expect(backend.mock.calls[0][1].headers).toEqual({ "X-Server-Key": "key-1" });
   });
 
   it("lets the expert in five minutes early, but not earlier", async () => {
@@ -93,7 +93,7 @@ describe("resolveCall with VideoSDK", () => {
     const expert = { ...base, role: "expert" as const };
     at("2026-10-12T04:24:59Z");
     expect(await resolveCall("tok", expert, sdk)).toMatchObject({ kind: "unavailable", reason: "early", opensAt: "2026-10-12T04:25:00.000Z" });
-    ords.mockResolvedValueOnce({ ok: true, data: { ok: true } }).mockResolvedValueOnce({ ok: true, data: { ...base, room: "room-1" } });
+    backend.mockResolvedValueOnce({ ok: true, data: { ok: true } }).mockResolvedValueOnce({ ok: true, data: { ...base, room: "room-1" } });
     at("2026-10-12T04:25:00Z");
     expect(await resolveCall("tok", expert, sdk)).toMatchObject({ kind: "room" });
   });

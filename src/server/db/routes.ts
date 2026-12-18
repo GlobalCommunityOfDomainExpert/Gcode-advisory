@@ -1,6 +1,5 @@
-// GENERATED from the ORDS handlers of the local stack (user_ords_handlers). Each entry is the handler's own PL/SQL, minus the
-// ORDS-only parts (OWA output, the CGI fallback for the Authorization header, the SQLCODE-to-status block, which now lives in direct.ts).
-// Do not edit by hand: change the handler in the database, regenerate.
+// The PL/SQL block behind each call that is not yet TypeScript; direct.ts maps SQLCODE to the HTTP status.
+// Entries go away as their domain is rewritten under src/server/modules.
 
 export type RouteAuth = "user" | "server" | "none";
 export type ErrorMap = "std" | "guest" | "profile";

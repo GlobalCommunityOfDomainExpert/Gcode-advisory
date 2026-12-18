@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
 import { isNumericId, relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { BookingRating } from "@/lib/booking/types";
 
@@ -24,6 +24,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const comment = typeof body.comment === "string" ? body.comment.trim() : "";
   if (comment.length > 500) return fail("The comment is too long (500 characters at most).");
 
-  const res = await ords<BookingRating>(`/bookings/${id}/rate`, { method: "POST", body: { stars, comment }, token: ctx.session.token });
+  const res = await backend<BookingRating>(`/bookings/${id}/rate`, { method: "POST", body: { stars, comment }, token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }

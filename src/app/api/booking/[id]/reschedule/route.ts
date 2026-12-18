@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
 import { isNumericId, relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import type { BookingView } from "@/lib/booking/types";
 
@@ -27,6 +27,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const note = typeof body.note === "string" ? body.note.trim() : "";
   if (note.length > 500) return fail("The note is too long (500 characters at most).");
 
-  const res = await ords<BookingView>(`/bookings/${id}/reschedule`, { method: "POST", body: { startAt, reason, note }, token: ctx.session.token });
+  const res = await backend<BookingView>(`/bookings/${id}/reschedule`, { method: "POST", body: { startAt, reason, note }, token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }

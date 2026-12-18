@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout";
 import { Avatar, Badge, ButtonLink, Icon } from "@/components/atoms";
 import { Banner } from "@/components/molecules";
 import { SettingGroup, ValueLine, VisibilityTag } from "@/components/domain";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { loadProfile } from "@/lib/server/profile";
 import { getSession } from "@/lib/server/session";
 import { sharedAuthPage } from "@/lib/server/env";
@@ -55,10 +55,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const current = sections.find((s) => s.id === raw) ?? sections[0];
   const role = ROLE_BY_NAME[session.roleName];
   const [res, loaded, prefs, payoutAccount] = await Promise.all([
-    ords<Account>("/profiles/account", { token: session.token }),
+    backend<Account>("/profiles/account", { token: session.token }),
     role ? loadProfile({ session, role }) : null,
-    current.id === "notifications" ? ords<NotificationPrefs>("/notifications/prefs", { token: session.token }) : null,
-    current.id === "payouts" && isExpert ? ords<PayoutAccount>("/payouts/account", { token: session.token }) : null,
+    current.id === "notifications" ? backend<NotificationPrefs>("/notifications/prefs", { token: session.token }) : null,
+    current.id === "payouts" && isExpert ? backend<PayoutAccount>("/payouts/account", { token: session.token }) : null,
   ]);
 
   if (!res.ok) {

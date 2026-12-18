@@ -1,6 +1,6 @@
 import { fail, isResponse, json, limited, readJson } from "@/lib/server/guard";
 import { isNumericId, relayError } from "@/lib/server/booking";
-import { ords } from "@/lib/server/ords";
+import { backend } from "@/lib/server/backend";
 import { requireProfile } from "@/lib/server/profile";
 import { REPORT_TYPES, type ProblemReport } from "@/lib/booking/types";
 
@@ -25,6 +25,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (note.length > 1000) return fail("The note is too long (1000 characters at most).");
   if (type === "OTHER" && note.length < 5) return fail("Please say what happened (at least 5 characters).");
 
-  const res = await ords<ProblemReport>(`/bookings/${id}/report`, { method: "POST", body: { type, note }, token: ctx.session.token });
+  const res = await backend<ProblemReport>(`/bookings/${id}/report`, { method: "POST", body: { type, note }, token: ctx.session.token });
   return res.ok ? json(res.data) : relayError(res);
 }
