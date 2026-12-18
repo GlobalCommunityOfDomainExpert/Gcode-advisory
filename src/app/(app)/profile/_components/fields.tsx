@@ -5,7 +5,8 @@ import { Button, Input, RemoveIconButton, SectionLabel, Textarea } from "@/compo
 import { X, type LucideIcon } from "lucide-react";
 import { Chip, FormField } from "@/components/molecules";
 import { SKILL_SUGGESTIONS } from "@/lib/profile/options";
-import { withBase } from "@/lib/base-path";
+import { v1Request } from "@/lib/api/client";
+import type { SkillMatches } from "@/server/modules/profile/profile.schemas";
 
 /* Small form building blocks shared by the profile tabs. They only render and report changes; the editor owns state. */
 
@@ -250,13 +251,12 @@ export function SkillsField({ skills, onChange }: { skills: string[]; onChange: 
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(withBase(`/api/profile/skills?q=${encodeURIComponent(q)}`), { signal: ctrl.signal, cache: "no-store" });
-        if (!res.ok) throw new Error("lookup failed");
-        const data = (await res.json()) as { skills?: string[] };
+        const data = await v1Request<SkillMatches>("/profile/skills", { query: { q }, cache: "no-store" });
+        if (ctrl.signal.aborted) return; // typed on since: a newer lookup is on its way
         setFound(data.skills ?? []);
         setSettled(q);
-      } catch (e) {
-        if ((e as Error).name === "AbortError") return;
+      } catch {
+        if (ctrl.signal.aborted) return;
         const lower = q.toLowerCase();
         setFound(SKILL_SUGGESTIONS.filter((s) => s.toLowerCase().split(/\s+/).some((w) => w.startsWith(lower)) || s.toLowerCase().startsWith(lower)));
         setSettled(q);

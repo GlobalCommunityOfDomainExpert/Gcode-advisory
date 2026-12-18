@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { completion } from "@/lib/profile/config";
-import { normalizeDoc } from "@/lib/profile/sections";
-import { ROLE_BY_NAME, type Completion, type ProfileDoc, type ProfileRole } from "@/lib/profile/types";
+import { ROLE_BY_NAME, type ProfileRole } from "@/lib/profile/types";
+import { profileService } from "@/server/modules/profile/profile.service";
+import type { ProfileView } from "@/server/modules/profile/profile.schemas";
 import { fail } from "./guard";
-import { backend } from "./backend";
 import { getSession, type Session } from "./session";
+
+export type { ProfileView };
 
 export interface ProfileContext {
   session: Session;
@@ -20,28 +21,8 @@ export async function requireProfile(): Promise<ProfileContext | NextResponse> {
   return { session, role };
 }
 
-export interface ProfileView {
-  profile: ProfileDoc;
-  completion: Completion;
-}
-
-/** Reads the caller's profile from the backend (identified by their token) and normalises it. */
+/** The caller's profile, normalised, with its completion, straight from the profile service; null when it can't be read. */
 export async function loadProfile(ctx: ProfileContext): Promise<ProfileView | null> {
-  const res = await backend<unknown>("/profiles/me", { token: ctx.session.token });
-  if (!res.ok) return null;
-  const profile = normalizeDoc(res.data, ctx.role, ctx.session.fullName);
-  return { profile, completion: completion(profile) };
+  const { userId, roleName, fullName } = ctx.session;
+  return profileService.load({ userId, role: roleName, fullName }).catch(() => null);
 }
-
-/**
- * The publish gate, enforced here as well as in the database: a profile below 100% is never live.
- * Run after every write; if the write dropped completion, the profile is unpublished.
- */
-export async function enforcePublishGate(ctx: ProfileContext, view: ProfileView): Promise<ProfileView> {
-  if (!view.profile.published || view.completion.pct === 100) return view;
-  await backend("/profiles/me/publish", { method: "DELETE", token: ctx.session.token });
-  const profile = { ...view.profile, published: false };
-  return { profile, completion: view.completion };
-}
-
-export const view = (v: ProfileView) => ({ profile: v.profile, completion: v.completion });

@@ -1,7 +1,7 @@
 import { BASE_PATH } from "@/lib/base-path";
-import type { PublicExpert } from "@/lib/booking/types";
 import { ROLE_BY_NAME } from "@/lib/profile/types";
-import { backend } from "@/lib/server/backend";
+import { attempt } from "@/lib/server/attempt";
+import { directoryService } from "@/server/modules/directory/directory.service";
 import { getSession } from "@/lib/server/session";
 
 const REF = /^[0-9a-f]{16}$/;
@@ -20,7 +20,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ ref:
   const session = await getSession();
   if (!session) return to(`/directory/preview/${ref}`);
 
-  const res = await backend<{ slug: string }>(`/directory/guest-ref/${ref}`, { token: session.token });
+  const res = await attempt(() => directoryService.refSlug(ref), "directory");
   // unpublished since, or a database without the new route: the directory is the honest fallback
   if (!res.ok || !res.data.slug) return to("/directory");
 
@@ -28,7 +28,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ ref:
   const query = new URL(request.url).searchParams;
   if (query.get("book") !== "1" || !ROLE_BY_NAME[session.roleName]) return to(`/experts/${slug}`);
 
-  const expert = await backend<PublicExpert>(`/directory/public/${slug}`);
+  const expert = await attempt(() => directoryService.publicProfile(res.data.slug!), "directory");
   if (!expert.ok || !expert.data.bookable) return to(`/experts/${slug}`);
   const service = expert.data.services.find((s) => s.title === query.get("service"));
   return to(`/book/${expert.data.userId}${service ? `?service=${service.id}` : ""}`);
