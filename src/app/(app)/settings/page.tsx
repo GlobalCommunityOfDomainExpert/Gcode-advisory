@@ -12,6 +12,7 @@ import { getSession } from "@/lib/server/session";
 import { sharedAuthPage } from "@/lib/server/env";
 import { ROLE_BY_NAME, ROLE_LABEL } from "@/lib/profile/types";
 import type { NotificationPrefs } from "@/lib/notifications/types";
+import { notificationsService } from "@/server/modules/notifications/notifications.service";
 import type { PayoutAccount } from "@/lib/booking/types";
 import { DangerZone } from "./_components/danger-zone";
 import { NotificationSettings } from "./_components/notification-settings";
@@ -39,6 +40,16 @@ const SECTIONS = [
 type SectionId = (typeof SECTIONS)[number]["id"];
 const GROUPS = ["Account", "Preferences", "Danger zone"];
 
+/** The notification settings straight from the service; a failure shows the page's "couldn't load" banner. */
+async function loadNotificationPrefs(userId: string): Promise<{ ok: true; data: NotificationPrefs } | { ok: false }> {
+  try {
+    return { ok: true, data: await notificationsService.prefs(userId) };
+  } catch (err) {
+    console.error("[settings] notification prefs", (err as Error).message?.split("\n")[0]);
+    return { ok: false };
+  }
+}
+
 const since = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
 /**
@@ -57,7 +68,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const [res, loaded, prefs, payoutAccount] = await Promise.all([
     backend<Account>("/profiles/account", { token: session.token }),
     role ? loadProfile({ session, role }) : null,
-    current.id === "notifications" ? backend<NotificationPrefs>("/notifications/prefs", { token: session.token }) : null,
+    current.id === "notifications" ? loadNotificationPrefs(session.userId) : null,
     current.id === "payouts" && isExpert ? backend<PayoutAccount>("/payouts/account", { token: session.token }) : null,
   ]);
 
