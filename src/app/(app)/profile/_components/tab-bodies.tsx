@@ -4,6 +4,7 @@ import { Banner, FormField, UploadZone } from "@/components/molecules";
 import { Checkbox, Input } from "@/components/atoms";
 import { subcategoryOf } from "@/lib/profile/config";
 import { fieldsFor, type FieldDef } from "@/lib/profile/fields";
+import { requiredKeys } from "@/lib/profile/rules";
 import { isOrganisation, SUBCATEGORIES } from "@/lib/profile/subcategories";
 import { ROLE_LABEL, type ContactItem, type CareerItem, type DayOff, type EducationItem, type FileKind, type ProfileDoc, type ProfileLists, type ProjectItem, type SectionId, type Service } from "@/lib/profile/types";
 import { ChipGroup, Grid2, GroupLabel, ListEditor, SelectField, SkillsField, TextAreaField, TextField } from "./fields";
@@ -35,17 +36,22 @@ export function TabBody({ section, ctx }: { section: SectionId; ctx: TabContext 
   const sub = subcategoryOf(doc);
   const organisation = isOrganisation(doc.role, sub);
 
+  // the same list the publish rules check, so the asterisks can never disagree with them
+  const needed = new Set(requiredKeys(doc.role, sub, section));
+
   /** One entry of the field table (lib/profile/fields). */
   const control = (def: FieldDef) => {
     const id = `f-${def.key}`;
     const value = f(def.key);
     const set = (v: string) => setField(def.key, v);
+    const required = needed.has(def.key);
     switch (def.kind) {
       case "file": {
         const kind = def.key as FileKind;
         return (
           <UploadZone
             label={def.label}
+            required={required}
             hint={def.hint ?? ""}
             accept={def.accept ?? ""}
             fileName={doc.files[kind]?.name}
@@ -57,13 +63,14 @@ export function TabBody({ section, ctx }: { section: SectionId; ctx: TabContext 
         );
       }
       case "chips": {
-        if (def.key === "skills") return <SkillsField skills={doc.lists.skills} onChange={(s) => setList("skills", s)} />;
+        if (def.key === "skills") return <SkillsField required={required} skills={doc.lists.skills} onChange={(s) => setList("skills", s)} />;
         const list = def.key as "domains" | "expServes" | "lookingFor" | "bizCollab" | "invInd" | "invStage" | "invPref";
         const picked = doc.lists[list];
         return (
           <ChipGroup
             id={id}
             label={def.label}
+            required={required}
             hint={def.hint}
             options={[...(def.options ?? [])]}
             selected={picked}
@@ -72,17 +79,18 @@ export function TabBody({ section, ctx }: { section: SectionId; ctx: TabContext 
         );
       }
       case "area":
-        return <TextAreaField id={id} label={def.label} rows={3} max={def.max ?? 400} value={value} onChange={set} placeholder={def.placeholder} hint={def.hint} />;
+        return <TextAreaField required={required} id={id} label={def.label} rows={3} max={def.max ?? 400} value={value} onChange={set} placeholder={def.placeholder} hint={def.hint} />;
       case "select":
-        return <SelectField id={id} label={def.label} options={[...(def.options ?? [])]} value={value} onChange={set} />;
+        return <SelectField required={required} id={id} label={def.label} options={[...(def.options ?? [])]} value={value} onChange={set} />;
       case "check":
-        return <Checkbox id={id} label={def.label} checked={value === "yes"} onChange={(e) => set(e.target.checked ? "yes" : "")} />;
+        return <Checkbox required={required} id={id} label={def.label} checked={value === "yes"} onChange={(e) => set(e.target.checked ? "yes" : "")} />;
       default:
-        if (def.finder) return <FinderField id={id} kind={def.finder} label={def.label} value={value} onChange={set} placeholder={def.placeholder} />;
+        if (def.finder) return <FinderField required={required} id={id} kind={def.finder} label={def.label} value={value} onChange={set} placeholder={def.placeholder} />;
         return (
           <TextField
             id={id}
             label={def.label}
+            required={required}
             type={def.kind}
             value={value}
             maxLength={def.max}
@@ -105,7 +113,7 @@ export function TabBody({ section, ctx }: { section: SectionId; ctx: TabContext 
             <FormField label="Primary category" htmlFor="f-role" hint="Chosen at sign-up.">
               <Input id="f-role" value={ROLE_LABEL[doc.role]} disabled readOnly />
             </FormField>
-            <SelectField id="f-subcategory" label="Subcategory" options={SUBCATEGORIES[doc.role].flatMap((g) => [...g.items])} value={sub} onChange={(v) => setField("subcategory", v)} />
+            <SelectField required id="f-subcategory" label="Subcategory" options={SUBCATEGORIES[doc.role].flatMap((g) => [...g.items])} value={sub} onChange={(v) => setField("subcategory", v)} />
           </Grid2>
           {sub.startsWith("Other") && <TextField id="f-subcategoryOther" label="Please specify (optional)" value={f("subcategoryOther")} maxLength={100} onChange={(v) => setField("subcategoryOther", v)} />}
           <Banner tone="info">

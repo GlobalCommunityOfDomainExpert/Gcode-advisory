@@ -7,7 +7,7 @@ import { v1Request } from "@/lib/api/client";
 import type { OrganisationMatch } from "@/server/modules/lookups/organisations";
 
 /** A company or college box that suggests matches while typing. A name that is not listed stays as typed. */
-export function FinderField({ id, kind, label, value, onChange, placeholder }: { id: string; kind: "company" | "school"; label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+export function FinderField({ id, kind, label, value, onChange, placeholder, required }: { id: string; kind: "company" | "school"; label: string; value: string; onChange: (v: string) => void; placeholder?: string; required?: boolean }) {
   const [found, setFound] = useState<OrganisationMatch[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -36,11 +36,12 @@ export function FinderField({ id, kind, label, value, onChange, placeholder }: {
   };
 
   return (
-    <FormField label={label} htmlFor={id}>
+    <FormField label={label} htmlFor={id} required={required}>
       <div className="relative">
         <Input
           id={id}
           role="combobox"
+          aria-required={required}
           aria-expanded={rows.length > 0}
           aria-controls={listId}
           aria-autocomplete="list"

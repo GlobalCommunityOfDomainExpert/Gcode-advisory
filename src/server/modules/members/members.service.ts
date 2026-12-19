@@ -7,9 +7,11 @@ import { transaction, type TransactionHandle } from "../../db/transaction";
 import { AppError } from "../../http/errors";
 import { publicSlug } from "../profile/public-slug";
 import { recomputeShown } from "../profile/profile.recompute";
+import { PAGE_SIZE } from "../../../lib/paging";
+import { filtersFor } from "./members.filters";
 import { MEMBER_TABS, type MemberCard, type MemberContact, type MemberProfile, type MemberTab } from "./members.types";
 
-// Published profiles of every category, for signed-in people. Only fields the field table does not mark private are read
+// Published profiles of every category. Signed-out visitors get masked cards (guestCard). Only fields the field table does not mark private are read
 // out, and contact details only when the person asks to get in touch. Postgres only.
 
 type Row = Record<string, unknown>;
@@ -19,7 +21,7 @@ const CATEGORY: Record<string, Category> = { EXPERT: "expert", FRESHER: "intern"
 const CONTACT_KEYS = new Set(["cName", "cDesig", "cEmail", "cPhone", "invContact", "invEmail", "invPhone", "invDesig"]);
 /** Shown in the card's own places, or not shown at all. */
 const ELSEWHERE = new Set(["fullName", "bizName", "instName", "invName", "location", "pitch", "currentTitle"]);
-const PAGE = 24;
+const PAGE = PAGE_SIZE;
 
 interface Person {
   id: string;
@@ -34,11 +36,14 @@ interface Person {
   details: Record<string, unknown>;
   verification: string | null;
   bookmarked: boolean;
+  skills: string[];
 }
 
 const SELECT = `
   SELECT u.user_id AS id, r.role_name, u.full_name AS full_name, u.profile_photo_url AS photo, u.location,
-         u.short_bio AS short_bio, p.headline, p.pitch, p.display_name AS display_name, p.details, x.verification,
+         u.short_bio AS short_bio, p.headline, p.pitch, p.display_name AS display_name, p.details, x.verification, p.published_at,
+         (SELECT coalesce(jsonb_agg(s.name ORDER BY s.name), '[]'::jsonb) FROM gcode_profile_skills ps JOIN gcode_skills s ON s.id = ps.skill_id
+           WHERE ps.user_id = u.user_id) AS skills,
          EXISTS (SELECT 1 FROM gcode_bookmarks b WHERE b.user_id = :viewer AND b.target_id = u.user_id) AS bookmarked
     FROM gcode_profiles p
     JOIN gcode_users u ON u.user_id = p.user_id
@@ -47,6 +52,7 @@ const SELECT = `
 const ON_SHOW = "p.published = 'Y' AND p.completeness = 100";
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
+const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : text(v) ? [text(v)] : []);
 
 function card(p: Person): MemberCard {
   const category = CATEGORY[p.role_name];
@@ -60,10 +66,25 @@ function card(p: Person): MemberCard {
     title: p.headline || sub,
     location: p.location ?? "",
     pitch: p.pitch || p.short_bio || "",
+    // each category has only some of these
+    chips: [...new Set([p.details.lookingFor, p.details.industry, p.details.bizCollab, p.details.invInd, p.skills].flatMap(words))],
     verified: p.verification === "VERIFIED",
     bookmarked: p.bookmarked,
   };
 }
+
+/** A signed-out visitor's card. A person is shown as initials with no photo or own words; an organisation keeps its name. */
+export function guestCard(p: Person): MemberCard {
+  const full = card(p);
+  const sub = text(p.details.subcategory);
+  const masked = { ...full, title: sub, bookmarked: false };
+  if (isOrganisation(full.category as Category, sub)) return masked;
+  const initials = full.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => `${w[0].toUpperCase()}.`).join(" ");
+  return { ...masked, name: initials || "Member", imageUrl: null, pitch: "" };
+}
+
+/** Matches no account: what "not signed in" looks like to the queries below. */
+const NOBODY = "00000000-0000-0000-0000-000000000000";
 
 function run<T>(work: (db: TransactionHandle) => Promise<T>): Promise<T> {
   if (!isPostgres()) throw new AppError("NOT_FOUND", "Not available.");
@@ -82,20 +103,62 @@ async function shown(db: TransactionHandle, viewer: string, id: string): Promise
 }
 
 export const membersService = {
-  list: (viewer: string, tab: MemberTab, term: string, page: number) =>
+  /** One page of a tab. `chosen` holds the filter values from the address; anything not on offer is ignored. */
+  list: (signedIn: string | null, tab: MemberTab, term: string, page: number, chosen: Record<string, string> = {}) =>
     run(async (db) => {
+      const guest = !signedIn;
+      const viewer = signedIn ?? NOBODY;
+      // no text search for a guest: it would tell them whose initials are whose
+      if (guest) term = "";
       await recomputeShown(db, null);
       const category = MEMBER_TABS.find((t) => t.key === tab)!.category;
       const which = category
         ? ` AND r.role_name IN (${ROLES[category]}) AND u.user_id <> :viewer`
         : " AND EXISTS (SELECT 1 FROM gcode_bookmarks b WHERE b.user_id = :viewer AND b.target_id = u.user_id)";
-      const like = term ? ` AND lower(coalesce(p.display_name, u.full_name) || ' ' || coalesce(p.headline, '') || ' ' || coalesce(u.location, '') || ' ' || p.details::text) LIKE :pat ESCAPE '\\'` : "";
-      const rows = await query<Person>(db, `${SELECT} WHERE ${ON_SHOW}${which}${like} ORDER BY p.published_at DESC, u.user_id LIMIT ${PAGE + 1} OFFSET :skip`, {
-        viewer,
-        skip: page * PAGE,
-        ...(term ? { pat: `%${term.toLowerCase().replace(/[\\%_]/g, "\\$&")}%` } : {}),
+      const locations = category
+        ? (
+            await query<{ location: string }>(
+              db,
+              `SELECT DISTINCT u.location FROM gcode_profiles p JOIN gcode_users u ON u.user_id = p.user_id JOIN gcode_roles r ON r.role_id = u.role_id
+                WHERE ${ON_SHOW} AND r.role_name IN (${ROLES[category]}) AND u.location IS NOT NULL ORDER BY u.location LIMIT 200`,
+              {},
+            )
+          ).map((r) => r.location)
+        : [];
+      const filters = filtersFor(tab, locations);
+      const binds: Record<string, string | number> = { viewer, skip: page * PAGE };
+      const selected: Record<string, string> = {};
+      let where = which;
+      filters.forEach((f, i) => {
+        const value = chosen[f.key];
+        if (!value || !f.options.includes(value)) return;
+        selected[f.key] = value;
+        if (f.match === "category") {
+          // the choices are the tab labels; the role names are ours, not the caller's
+          const picked = MEMBER_TABS.find((t) => t.label === value)!.category!;
+          where += ` AND r.role_name IN (${ROLES[picked]})`;
+          return;
+        }
+        binds[`f${i}`] = value;
+        // keys come from the filter table above, never from the request
+        where +=
+          f.match === "location"
+            ? ` AND u.location = :f${i}`
+            : f.match === "list"
+              ? ` AND jsonb_exists(p.details -> '${f.key}', :f${i})`
+              : ` AND p.details ->> '${f.key}' = :f${i}`;
       });
-      return { items: rows.slice(0, PAGE).filter((p) => CATEGORY[p.role_name]).map(card), hasMore: rows.length > PAGE };
+      if (term) {
+        where += ` AND lower(coalesce(p.display_name, u.full_name) || ' ' || coalesce(p.headline, '') || ' ' || coalesce(u.location, '') || ' ' || p.details::text) LIKE :pat ESCAPE '\\'`;
+        binds.pat = `%${term.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
+      }
+      const rows = await query<Person & { total: number }>(
+        db,
+        `SELECT x.*, count(*) OVER () AS total FROM (${SELECT} WHERE ${ON_SHOW}${where}) x ORDER BY x.published_at DESC, x.id LIMIT ${PAGE} OFFSET :skip`,
+        binds,
+      );
+      const items = rows.filter((p) => CATEGORY[p.role_name]);
+      return { items: items.map(guest ? guestCard : card), total: Number(rows[0]?.total ?? 0), filters, selected };
     }),
 
   profile: (viewer: string, id: string): Promise<MemberProfile> =>

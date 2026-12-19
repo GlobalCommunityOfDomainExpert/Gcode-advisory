@@ -17,16 +17,25 @@ export interface UploadZoneProps {
   /** Message from a failed upload. */
   error?: string;
   disabled?: boolean;
+  required?: boolean;
   onSelect: (file: File) => void;
 }
 
 /** Dashed click-to-upload box. The browser only hints at limits here; the server is what enforces type and size. */
-export function UploadZone({ label, hint, accept, fileName, uploading = false, error, disabled = false, onSelect }: UploadZoneProps) {
+export function UploadZone({ label, hint, accept, fileName, uploading = false, error, disabled = false, required = false, onSelect }: UploadZoneProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   return (
     <div>
-      <SectionLabel className="mb-2">{label}</SectionLabel>
+      <SectionLabel className="mb-2">
+        {label}
+        {required && (
+          <span className="text-danger" aria-hidden="true">
+            {" "}
+            *
+          </span>
+        )}
+      </SectionLabel>
       <label
         htmlFor={id}
         className={cn(

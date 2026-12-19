@@ -86,7 +86,7 @@ describe("required fields", () => {
 
   it("never shows 100% while something is missing", () => {
     const p = complete("expert", "Business Consultant");
-    p.fields.linkedin = "";
+    p.fields.years = "";
     expect(progress(p).pct).toBeLessThan(100);
   });
 });

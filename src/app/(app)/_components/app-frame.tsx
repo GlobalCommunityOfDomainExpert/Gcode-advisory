@@ -53,9 +53,10 @@ const sidebarFor = (isExpert: boolean, canPost: boolean): SidebarLink[] => [
 
 /** Top-bar shortcut, as in the wireframe. */
 const NAV_LINKS: NavLink[] = [
-  { label: "Find an expert", href: "/directory", end: true },
+  { label: "Find an expert", href: "/directory" },
   // GCODE Events, on the same domain: a plain link (see NavLink.site)
   { label: "Events", href: "/events", site: true },
+  { label: "My Events", href: "/events/my-events", site: true },
 ];
 
 /** What each kind of notification looks like in the bell. */

@@ -293,6 +293,11 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
                     {error}
                   </Banner>
                 )}
+                {per.total > 0 && (
+                  <p className="text-small text-text-secondary">
+                    <span className="text-danger">*</span> Required to publish
+                  </p>
+                )}
                 <TabBody section={section.id} ctx={ctx} />
                 <p className="text-small text-text-secondary sr-only" aria-live="polite">
                   {per.filled} of {per.total} fields done in this section

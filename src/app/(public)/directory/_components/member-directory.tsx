@@ -1,53 +1,49 @@
-import Link from "next/link";
-import { Avatar, Badge, Button, Input } from "@/components/atoms";
-import { EmptyState } from "@/components/molecules";
+import { Bookmark, Users } from "lucide-react";
+import { EmptyState, PageNumbers } from "@/components/molecules";
+import { PAGE_SIZE, pageHrefs } from "@/lib/paging";
 import { membersService } from "@/server/modules/members/members.service";
 import type { MemberTab } from "@/server/modules/members/members.types";
+import { DirectoryTabs } from "./directory-tabs";
+import { MemberCardView } from "./member-card";
+import { MemberControls } from "./member-controls";
 
-/** The directory's tabs other than Domain Experts: a searchable list, rendered on the server. */
-export async function MemberDirectory({ viewer, tab, term, page }: { viewer: string; tab: MemberTab; term: string; page: number }) {
-  const found = await membersService.list(viewer, tab, term, page).catch((err: Error) => {
+/** The directory's tabs other than Domain Experts, laid out as that one is. */
+export async function MemberDirectory({ viewer, tab, term, page, chosen }: { viewer: string | null; tab: MemberTab; term: string; page: number; chosen: Record<string, string> }) {
+  const found = await membersService.list(viewer, tab, term, page - 1, chosen).catch((err: Error) => {
     console.error("[directory:members]", err.message);
     return null;
   });
-  if (!found) return <EmptyState title="We couldn’t load this list" description="Please refresh the page in a moment." />;
-  const href = (p: number) => ({ pathname: "/directory", query: { tab, ...(term ? { q: term } : {}), page: p } });
+  if (!found)
+    return (
+      <>
+        <div className="border-border-light bg-surface-light rounded-md border p-4 shadow-sm">
+          <DirectoryTabs active={tab} guest={!viewer} />
+        </div>
+        <EmptyState icon={Users} title="We couldn’t load this list" description="Please refresh the page in a moment." />
+      </>
+    );
+  const href = (n: number) => `/directory?${new URLSearchParams({ tab, ...(term ? { q: term } : {}), ...found.selected, ...(n > 1 ? { page: String(n) } : {}) })}`;
+  const filtered = !!term || Object.keys(found.selected).length > 0;
 
   return (
-    <div className="space-y-4">
-      {tab !== "bookmarks" && (
-        <form className="flex gap-2" action="">
-          <input type="hidden" name="tab" value={tab} />
-          <Input name="q" defaultValue={term} placeholder="Search by name, place or keyword" aria-label="Search" />
-          <Button type="submit">Search</Button>
-        </form>
+    <>
+      <MemberControls guest={!viewer} key={`${tab}:${term}`} tab={tab} term={term} filters={found.filters} selected={found.selected} total={found.total} />
+      {found.items.length === 0 ? (
+        <EmptyState
+          icon={tab === "bookmarks" ? Bookmark : Users}
+          title={filtered ? "No matches" : "Nothing here yet"}
+          description={filtered ? "Try removing a filter or searching for something broader." : tab === "bookmarks" ? "Profiles you bookmark show here." : "Published profiles show here."}
+        />
+      ) : (
+        <>
+          <div className="grid gap-6 pt-2 pb-6 sm:grid-cols-2 xl:grid-cols-3">
+            {found.items.map((m) => (
+              <MemberCardView key={m.id} member={m} guest={!viewer} />
+            ))}
+          </div>
+          {found.total > PAGE_SIZE && <PageNumbers page={page} hrefs={pageHrefs(found.total, href)} label="More profiles" />}
+        </>
       )}
-      {found.items.length === 0 && <EmptyState title="Nothing here yet" description={tab === "bookmarks" ? "Profiles you bookmark show here." : "Published profiles show here."} />}
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {found.items.map((m) => (
-          <li key={m.id}>
-            <Link href={`/profiles/${m.id}`} className="bg-surface-light ring-primary/10 hover:ring-primary/40 block h-full space-y-2 rounded-lg p-4 shadow-sm ring-1">
-              <div className="flex items-center gap-3">
-                <Avatar alt={m.name} src={m.imageUrl ?? undefined} />
-                <div className="min-w-0">
-                  <p className="text-body text-text-primary truncate font-bold">{m.name}</p>
-                  <p className="text-small text-text-secondary truncate">{[m.title, m.location].filter(Boolean).join(" · ")}</p>
-                </div>
-              </div>
-              {m.verified && (
-                <Badge tone="success" size="sm">
-                  Verified
-                </Badge>
-              )}
-              <p className="text-small text-text-secondary line-clamp-3">{m.pitch}</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <div className="flex justify-between">
-        {page > 0 ? <Link className="text-primary font-semibold" href={href(page - 1)}>Previous</Link> : <span />}
-        {found.hasMore && <Link className="text-primary font-semibold" href={href(page + 1)}>Next</Link>}
-      </div>
-    </div>
+    </>
   );
 }

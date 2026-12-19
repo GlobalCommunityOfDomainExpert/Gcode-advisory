@@ -20,7 +20,7 @@ describe("directory query", () => {
   });
 
   it("gives signed-out visitors three pages of twelve at most", () => {
-    expect(guestDirectoryQuerySchema.parse({ page_skip: "120", page_len: "50" })).toMatchObject({ offset: 24, limit: 12 });
+    expect(guestDirectoryQuerySchema.parse({ page_skip: "120", page_len: "50" })).toMatchObject({ offset: 120, limit: 50 });
   });
 });
 

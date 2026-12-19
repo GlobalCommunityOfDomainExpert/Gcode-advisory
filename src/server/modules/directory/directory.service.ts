@@ -146,7 +146,7 @@ export function createDirectoryService(
       const items = await Promise.all(
         list.items.map(async (card) => toGuestCard(card, secretsOf(await repo.career(card.userId), card.headline, thisYear()))),
       );
-      return { ...list, items, hasMore: list.hasMore && f.offset + f.limit < 36 };
+      return { ...list, items };
     },
 
     async guestProfile(ref: string): Promise<GuestExpertProfile> {

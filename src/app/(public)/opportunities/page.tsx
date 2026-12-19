@@ -1,26 +1,45 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Briefcase } from "lucide-react";
-import { PageHeader } from "@/components/layout";
 import { ButtonLink } from "@/components/atoms";
 import { EmptyState, PageNumbers } from "@/components/molecules";
 import { PAGE_SIZE, pageFrom, pageHrefs, skipFor } from "@/lib/paging";
+import { clientIp } from "@/lib/server/guard";
+import { hit } from "@/lib/server/rate-limit";
 import { getSessionUser } from "@/server/auth/session";
 import { lookupsService } from "@/server/modules/lookups/lookups.service";
 import { browseQuerySchema, canPost } from "@/server/modules/opportunities/opportunities.schemas";
 import { opportunitiesService } from "@/server/modules/opportunities/opportunities.service";
 import { BROWSE_KEYS, browseHref, type BrowseParams } from "@/lib/opportunities/browse-query";
-import { BrowseControls } from "./_components/browse-controls";
-import { OpportunityList } from "./_components/opportunity-list";
+import { BrowseControls } from "../../(app)/opportunities/_components/browse-controls";
+import { SectionBanner } from "../_components/section-banner";
+import { OpportunityList } from "../../(app)/opportunities/_components/opportunity-list";
 
 export const metadata: Metadata = { title: "Opportunities" };
 
 type Search = Partial<Record<keyof BrowseParams | "page" | "open", string>>;
 
-/** Open jobs, internships and projects, with exact filters. The server component calls the service directly. */
+const HEADINGS = {
+  "": { title: "Jobs, internships and projects", text: "Roles and project work posted by the GCODE community." },
+  JOB: { title: "Jobs", text: "Roles at startups, MSMEs and growing companies." },
+  INTERNSHIP: { title: "Internships", text: "Real projects with mentorship, for students and freshers." },
+  PROJECT: { title: "Projects", text: "Short-term and contract work for experts, freshers and teams." },
+} as const;
+
+/**
+ * Open jobs, internships and projects, with exact filters. The server component calls the service directly. Open to everyone:
+ * a signed-out visitor sees every page without who posted each, and opening a post asks them to sign in.
+ */
 export default async function OpportunitiesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
+  const guest = !user;
+  if (guest) {
+    const ip = clientIp(new Request("http://x", { headers: await headers() }));
+    if (!(await hit(`guest-opportunities:${ip}`, 90, 10 * 60)).allowed) {
+      return <EmptyState icon={Briefcase} title="Too many requests" description="Please wait a few minutes and try again." />;
+    }
+  }
 
   const sp = await searchParams;
   const page = pageFrom(sp.page);
@@ -41,12 +60,17 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
 
   return (
     <>
-      <PageHeader
+      <SectionBanner
+        icon={Briefcase}
         eyebrow="Opportunities"
-        title="Jobs, internships and projects"
-        subtitle="Posted by experts, businesses and institutions on GCODE. Your contact details are shared only when you apply and agree."
-        actions={
-          canPost(user.role) ? (
+        title={HEADINGS[query.type ?? ""].title}
+        text={`${HEADINGS[query.type ?? ""].text} ${guest ? "Sign in to open a post and apply." : "Your contact details are shared only when you apply and agree."}`}
+        action={
+          guest ? (
+            <ButtonLink href="/opportunities/post" variant="accent">
+              Post an opportunity
+            </ButtonLink>
+          ) : canPost(user.role) ? (
             <ButtonLink href="/opportunities/mine" variant="outline">
               My posts
             </ButtonLink>
@@ -60,7 +84,8 @@ export default async function OpportunitiesPage({ searchParams }: { searchParams
         </div>
       ) : (
         <div className="pb-8">
-          <OpportunityList items={items} openId={openId} />
+          {/* who posted is for members */}
+          <OpportunityList guest={guest} items={guest ? items.map((o) => ({ ...o, posterName: "" })) : items} openId={openId} />
           <PageNumbers page={page} hrefs={pageHrefs(total, (n) => browseHref({ ...params, page: n }))} label="More opportunities" />
         </div>
       )}
