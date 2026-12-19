@@ -65,7 +65,7 @@ export function stepsFor(category: Category, sub: string): Step[] {
 /** A step with no entry is fully optional. */
 const REQUIRED: Record<Category, Partial<Record<StepId, readonly string[]>>> = {
   intern: { profile: ["currentTitle", "location", "college", "course", "skills", "lookingFor"] },
-  expert: { expertise: ["engagement", "domains", "currentTitle", "skills", "location", "years", "linkedin"], about: ["bio"] },
+  expert: { expertise: ["engagement", "domains", "currentTitle", "skills", "location", "years"], about: ["bio"] },
   startup: { company: ["bizName", "industry", "location"], pitch: ["pitch", "needs"], founder: ["stage"] },
   institute: { info: ["website", "location"], collab: ["collabInt"], programmes: ["programmes"] },
   investor: { invinfo: ["invName", "location"], invfocus: ["invInd", "invStage", "invRange"] },

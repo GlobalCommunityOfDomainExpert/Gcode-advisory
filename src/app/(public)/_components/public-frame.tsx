@@ -13,11 +13,16 @@ export function PublicFrame({ children }: { children: ReactNode }) {
   const go = (page: "sign-in" | "sign-up") => router.push(guestAuthHref(page, guestReturnPath(pathname, window.location.search)));
   return (
     <GuestShell
-      links={[{ label: "Events", href: "/events", site: true }]}
+      links={[
+        { label: "Find an expert", href: "/directory" },
+        { label: "Opportunities", href: "/opportunities" },
+        { label: "Events", href: "/events", site: true },
+      ]}
       onSignIn={() => go("sign-in")}
       onRegister={() => go("sign-up")}
     >
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">{children}</div>
+      {/* no narrower wrapper: the page is as wide as the signed-in one */}
+      {children}
     </GuestShell>
   );
 }

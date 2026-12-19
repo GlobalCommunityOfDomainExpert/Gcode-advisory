@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarCheck, ChevronDown, X } from "lucide-react";
 import { Icon } from "@/components/atoms";
@@ -159,7 +159,7 @@ function PricePicker({ min, max, top, step, onApply }: { min: string; max: strin
 }
 
 /** A filter chip with a real <select> laid over it: accessible, and the phone's own picker opens. */
-function PillSelect({ label, value, options, allLabel, onChange }: { label: string; value: string; options: { value: string; label: string; short?: string }[]; allLabel: string; onChange: (v: string) => void }) {
+export function PillSelect({ label, value, options, allLabel, onChange }: { label: string; value: string; options: { value: string; label: string; short?: string }[]; allLabel: string; onChange: (v: string) => void }) {
   const found = options.find((o) => o.value === value);
   const shown = found?.short ?? found?.label ?? value;
   return (
@@ -187,10 +187,10 @@ function PillSelect({ label, value, options, allLabel, onChange }: { label: stri
 }
 
 /**
- * The wireframe's filter card (search and filter chips) and sticky results toolbar (count, applied filters, Bookable now, sort), without
- * its tabs: only experts are listed for now. Every control just changes the address; the page itself is rendered by the server.
+ * The wireframe's filter card (the member tabs, search and filter chips) and sticky results toolbar (count, applied filters, Bookable
+ * now, sort), for the experts tab. Every control just changes the address; the page itself is rendered by the server.
  */
-export function DirectoryControls({ query, filters, total, bookable }: { query: DirectoryQuery; filters: DirectoryFilters; total: number; bookable: number }) {
+export function DirectoryControls({ query, filters, total, bookable, tabs }: { query: DirectoryQuery; filters: DirectoryFilters; total: number; bookable: number; tabs?: ReactNode }) {
   const router = useRouter();
   const [term, setTerm] = useState(query.term);
   const go = (next: Partial<DirectoryQuery>) => router.push(directoryHref({ ...query, ...next }), { scroll: false });
@@ -205,6 +205,7 @@ export function DirectoryControls({ query, filters, total, bookable }: { query: 
   return (
     <>
       <div className="border-border-light bg-surface-light space-y-4 rounded-md border p-4 shadow-sm">
+        {tabs}
         <SearchBar
           className="max-w-none"
           value={term}

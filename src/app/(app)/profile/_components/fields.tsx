@@ -22,6 +22,7 @@ export function TextField({
   type = "text",
   maxLength = 200,
   disabled,
+  required,
 }: {
   id: string;
   label: string;
@@ -33,10 +34,11 @@ export function TextField({
   type?: "text" | "url" | "email" | "tel" | "number";
   maxLength?: number;
   disabled?: boolean;
+  required?: boolean;
 }) {
   return (
-    <FormField label={label} htmlFor={id} hint={hint}>
-      <Input id={id} type={type} icon={icon} value={value} placeholder={placeholder} maxLength={maxLength} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+    <FormField label={label} htmlFor={id} hint={hint} required={required}>
+      <Input id={id} aria-required={required} type={type} icon={icon} value={value} placeholder={placeholder} maxLength={maxLength} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
     </FormField>
   );
 }
@@ -50,19 +52,21 @@ export function TextAreaField({
   max,
   hint,
   placeholder,
+  required,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
+  required?: boolean;
   rows?: number;
   max: number;
   hint?: string;
   placeholder?: string;
 }) {
   return (
-    <FormField label={label} htmlFor={id} hint={hint}>
-      <Textarea id={id} rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    <FormField label={label} htmlFor={id} hint={hint} required={required}>
+      <Textarea id={id} aria-required={required} rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
       <p className="text-small text-text-secondary text-right tabular-nums">
         {value.length} / {max}
       </p>
@@ -200,9 +204,9 @@ export function SearchSelect({
   );
 }
 
-export function SelectField({ id, label, value, options, onChange, placeholder = "Select…" }: { id: string; label: string; value: string; options: string[]; onChange: (v: string) => void; placeholder?: string }) {
+export function SelectField({ id, label, value, options, onChange, placeholder = "Select…", required }: { id: string; label: string; value: string; options: string[]; onChange: (v: string) => void; placeholder?: string; required?: boolean }) {
   return (
-    <FormField label={label} htmlFor={id}>
+    <FormField label={label} htmlFor={id} required={required}>
       <SearchSelect id={id} value={value} options={options} onChange={onChange} placeholder={placeholder} />
     </FormField>
   );
@@ -210,9 +214,9 @@ export function SelectField({ id, label, value, options, onChange, placeholder =
 
 export const Grid2 = ({ children }: { children: ReactNode }) => <div className="grid gap-4 sm:grid-cols-2">{children}</div>;
 
-export function ChipGroup({ id, label, hint, options, selected, onToggle }: { id: string; label: string; hint?: string; options: string[]; selected: string[]; onToggle: (v: string) => void }) {
+export function ChipGroup({ id, label, hint, options, selected, onToggle, required }: { id: string; label: string; required?: boolean; hint?: string; options: string[]; selected: string[]; onToggle: (v: string) => void }) {
   return (
-    <FormField label={label} htmlFor={id} hint={hint}>
+    <FormField label={label} htmlFor={id} hint={hint} required={required}>
       <div id={id} className="flex flex-wrap gap-2">
         {options.map((o) => (
           <Chip key={o} selected={selected.includes(o)} onClick={() => onToggle(o)}>
@@ -225,7 +229,7 @@ export function ChipGroup({ id, label, hint, options, selected, onToggle }: { id
 }
 
 /** Suggested skills plus any the user adds. Custom skills are kept as chips too. */
-export function SkillsField({ skills, onChange }: { skills: string[]; onChange: (next: string[]) => void }) {
+export function SkillsField({ skills, onChange, required }: { skills: string[]; onChange: (next: string[]) => void; required?: boolean }) {
   const [draft, setDraft] = useState("");
   const [found, setFound] = useState<string[]>([]);
   const [settled, setSettled] = useState(""); // the text the current `found` answers
@@ -279,7 +283,7 @@ export function SkillsField({ skills, onChange }: { skills: string[]; onChange: 
   const add = () => commit(active >= 0 && rows[active] ? rows[active].value : draft);
 
   return (
-    <FormField label="Skills & tools" htmlFor="skills" hint="Pick from suggestions or add your own.">
+    <FormField label="Skills & tools" required={required} htmlFor="skills" hint="Pick from suggestions or add your own.">
       <div id="skills" className="flex flex-wrap gap-2">
         {options.map((o) => (
           <Chip key={o} selected={skills.includes(o)} onClick={() => toggle(o)}>

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Briefcase, FolderKanban, GraduationCap, Search } from "lucide-react";
+import { Briefcase, Check, Eye, ListChecks, Search, Users, Wallet, type LucideIcon } from "lucide-react";
 import { Button, Input, RemoveIconButton, Select, Textarea } from "@/components/atoms";
-import { AddItemButton, Banner, Chip, FormField, SelectableCard, StepIndicator, ToggleGroup, type StepStatus } from "@/components/molecules";
+import { AddItemButton, Banner, Chip, FormField, IconTile, SelectableCard, StepIndicator, ToggleGroup, type StepStatus } from "@/components/molecules";
 import { ApiError } from "@/lib/api/client";
 import { useLoaded } from "@/lib/booking/use-loaded";
 import { opportunitiesApi } from "@/lib/opportunities/client";
@@ -43,7 +43,7 @@ import {
   type StartType,
   type WorkMode,
 } from "@/server/modules/opportunities/opportunities.schemas";
-import { OpportunityDetailView } from "./opportunity-detail";
+import { OpportunityDetailView, TYPE_ICON } from "./opportunity-detail";
 
 // The structured post form: every choice is an enum or a lookup id, lists are short plain-text items, and there is no
 // rich text. The same zod schema the API uses validates each step before moving on.
@@ -78,15 +78,14 @@ interface FormState {
   niceToHave: string[];
 }
 
-const STEPS: { label: string; fields: string[] }[] = [
-  { label: "Basics", fields: ["type", "title", "summary", "primaryDomainId", "domainIds", "engagement", "workMode", "hoursPerWeek", "cityIds"] },
-  { label: "Who", fields: ["skills", "experienceLevel", "minEducation", "studyFieldIds", "languageIds"] },
-  { label: "Terms", fields: ["durationMonths", "startType", "startDate", "applyBy", "positions", "compType", "compMin", "compMax", "compPeriod", "perkIds", "currency"] },
-  { label: "Details", fields: ["responsibilities", "requirements", "niceToHave"] },
-  { label: "Review", fields: [] },
+const STEPS: { label: string; text: string; icon: LucideIcon; fields: string[] }[] = [
+  { label: "Basics", text: "What the role is, and where.", icon: Briefcase, fields: ["type", "title", "summary", "primaryDomainId", "domainIds", "engagement", "workMode", "hoursPerWeek", "cityIds"] },
+  { label: "Who", text: "Who fits the role.", icon: Users, fields: ["skills", "experienceLevel", "minEducation", "studyFieldIds", "languageIds"] },
+  { label: "Terms", text: "Dates, openings and pay.", icon: Wallet, fields: ["durationMonths", "startType", "startDate", "applyBy", "positions", "compType", "compMin", "compMax", "compPeriod", "perkIds", "currency"] },
+  { label: "Details", text: "What they will do and need.", icon: ListChecks, fields: ["responsibilities", "requirements", "niceToHave"] },
+  { label: "Review", text: "Read it as applicants will.", icon: Eye, fields: [] },
 ];
 
-const TYPE_ICON = { JOB: Briefcase, INTERNSHIP: GraduationCap, PROJECT: FolderKanban } as const;
 const TYPE_HINT: Record<OpportunityType, string> = {
   JOB: "A paid role, salaried or hourly",
   INTERNSHIP: "For students and freshers, with or without a stipend",
@@ -310,6 +309,9 @@ function SkillPicker({ value, onChange }: { value: FormState["skills"]; onChange
   );
 }
 
+/** What a visitor has typed, kept on this device while they sign in. */
+export const DRAFT_KEY = "gcode.opportunity-draft";
+
 export interface PostFormProps {
   lookups: OpportunityFormLookups;
   posterName: string;
@@ -317,15 +319,42 @@ export interface PostFormProps {
   type?: OpportunityType;
   /** Edit: the post's id, current values and its skills' names. */
   edit?: { id: number; input: OpportunityInput; skills: LookupItem[] };
+  /** The public post page: keep the answers on this device, starting from what was kept (`draft`). */
+  keep?: { draft: string | null };
+  /** A visitor: the last button asks them to sign in instead of saving. */
+  onSignIn?: () => void;
 }
 
-export function PostForm({ lookups, posterName, type = "JOB", edit }: PostFormProps) {
+/** The kept answers, or a fresh form. A week old, or unreadable, counts as nothing kept. */
+function restored(raw: string | null | undefined, fresh: FormState): { state: FormState; kept: boolean } {
+  try {
+    const { state, at } = JSON.parse(raw ?? "") as { state: FormState; at: number };
+    if (state && Date.now() - at < 7 * 86400000) return { state: { ...fresh, ...state }, kept: true };
+  } catch {
+    // nothing kept
+  }
+  return { state: fresh, kept: false };
+}
+
+export function PostForm({ lookups, posterName, type = "JOB", edit, keep, onSignIn }: PostFormProps) {
   const router = useRouter();
-  const [state, setState] = useState<FormState>(() => initialState(type, edit?.input ?? null, new Map(edit?.skills.map((s) => [s.id, s.name]) ?? [])));
-  const [step, setStep] = useState(0);
+  const [start] = useState(() => restored(keep?.draft, initialState(type, edit?.input ?? null, new Map(edit?.skills.map((s) => [s.id, s.name]) ?? []))));
+  const [state, setState] = useState<FormState>(start.state);
+  // back from signing in with a finished post: straight to the review
+  const [step, setStep] = useState(() => (start.kept && opportunityInputSchema.safeParse(toDraft(start.state)).success ? STEPS.length - 1 : 0));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+
+  const keeping = !!keep;
+  useEffect(() => {
+    if (!keeping) return;
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ state, at: Date.now() }));
+    } catch {
+      // storage is off: the answers last only as long as the page
+    }
+  }, [keeping, state]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setState((s) => ({ ...s, [key]: value }));
   const err = (key: string) => errors[key];
@@ -334,7 +363,9 @@ export function PostForm({ lookups, posterName, type = "JOB", edit }: PostFormPr
     setState((s) => {
       const compType = COMP_TYPES_FOR[t].includes(s.compType) ? s.compType : COMP_TYPES_FOR[t][0];
       const period = COMP_PERIODS_FOR[compType].includes(s.compPeriod as CompPeriod) ? s.compPeriod : (COMP_PERIODS_FOR[compType][0] ?? "");
-      return { ...s, type: t, compType, compPeriod: period };
+      // internships and projects need a length: offer the usual one
+      const durationMonths = t !== "JOB" && !s.durationMonths ? "3" : s.durationMonths;
+      return { ...s, type: t, compType, compPeriod: period, durationMonths };
     });
   }
 
@@ -372,6 +403,7 @@ export function PostForm({ lookups, posterName, type = "JOB", edit }: PostFormPr
     setFailure(null);
     try {
       const res = edit ? await opportunitiesApi.update(edit.id, input) : await opportunitiesApi.create(input);
+      if (keeping) localStorage.removeItem(DRAFT_KEY);
       router.push(`/opportunities/mine/${res.post.id}`);
       router.refresh();
     } catch (e) {
@@ -385,8 +417,42 @@ export function PostForm({ lookups, posterName, type = "JOB", edit }: PostFormPr
   const domainOptions = lookups.domains.filter((d) => String(d.id) !== state.primaryDomainId);
 
   return (
-    <div className="border-border-light bg-surface-light space-y-6 rounded-md border p-6 shadow-sm">
-      <StepIndicator steps={steps} />
+    <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
+      <nav aria-label="Post steps" className="bg-surface-light border-border-light sticky top-6 hidden space-y-1 rounded-lg border p-2 shadow-sm lg:block">
+        {STEPS.map((s, i) => (
+          <button
+            key={s.label}
+            type="button"
+            // back to anything already passed; forward only through Next, which checks the step
+            disabled={i > step}
+            aria-current={i === step ? "step" : undefined}
+            onClick={() => setStep(i)}
+            className={`focus-visible:ring-primary flex w-full items-center gap-3 rounded-md p-2.5 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${i === step ? "bg-primary-light" : "enabled:hover:bg-bg-light disabled:opacity-60"}`}
+          >
+            <IconTile icon={i < step ? Check : s.icon} tone={i === step ? "solid" : i < step ? "success" : "neutral"} />
+            <span className="min-w-0">
+              <span className="text-body text-text-primary block font-semibold">{s.label}</span>
+              <span className="text-small text-text-secondary block truncate">{s.text}</span>
+            </span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="bg-surface-light border-border-light min-w-0 rounded-lg border shadow-sm">
+        <div className="border-border-light flex items-center gap-3 border-b px-6 py-4">
+          <IconTile icon={STEPS[step].icon} size="lg" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-large text-text-primary font-bold">{STEPS[step].label}</h2>
+            <p className="text-small text-text-secondary">{STEPS[step].text}</p>
+          </div>
+          <span className="text-small text-text-secondary bg-bg-subtle border-border-light shrink-0 rounded-full border px-2.5 py-0.5 font-medium">
+            Step {step + 1} of {STEPS.length}
+          </span>
+        </div>
+        <div className="space-y-6 p-6">
+          <div className="lg:hidden">
+            <StepIndicator steps={steps} />
+          </div>
 
       {step === 0 && (
         <div className="space-y-5">
@@ -528,27 +594,35 @@ export function PostForm({ lookups, posterName, type = "JOB", edit }: PostFormPr
         (parsed?.success ? (
           <div className="space-y-4">
             <Banner tone="info">
-              {edit ? "Saving keeps the post in its current status." : "Your post is saved as a draft. Publish it from the next page when you’re ready."}
+              {edit
+                ? "Saving keeps the post in its current status."
+                : onSignIn
+                  ? "Sign in to finish. What you’ve written is kept on this device."
+                  : "Your post is saved as a draft. Publish it from the next page when you’re ready."}
             </Banner>
-            <OpportunityDetailView o={previewOf(parsed.data, state, lookups, posterName)} />
+            <div className="border-border-light rounded-md border p-5">
+              <OpportunityDetailView withTitle o={previewOf(parsed.data, state, lookups, posterName)} />
+            </div>
           </div>
         ) : (
           <Banner tone="warning">Some answers need fixing. Go back to the highlighted step.</Banner>
         ))}
 
       {failure && <Banner tone="danger">{failure}</Banner>}
+        </div>
 
-      <div className="flex flex-wrap justify-between gap-3">
+        <div className="border-border-light bg-bg-subtle flex flex-wrap items-center justify-between gap-3 rounded-b-lg border-t px-6 py-3.5">
         <Button variant="outline" onClick={() => (step === 0 ? router.back() : setStep(step - 1))} disabled={saving}>
           {step === 0 ? "Cancel" : "Back"}
         </Button>
         {step < STEPS.length - 1 ? (
           <Button onClick={goNext}>Next</Button>
         ) : (
-          <Button onClick={save} loading={saving} disabled={!parsed?.success}>
-            {edit ? "Save changes" : "Save draft"}
+          <Button onClick={onSignIn ?? save} loading={saving} disabled={!parsed?.success}>
+            {edit ? "Save changes" : onSignIn ? "Sign in to post" : "Save draft"}
           </Button>
         )}
+        </div>
       </div>
     </div>
   );

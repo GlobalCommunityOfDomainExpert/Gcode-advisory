@@ -22,6 +22,7 @@ export function BrowseFrame({ children }: { children: ReactNode }) {
           links={[
             { label: "Experts", href: "/directory" },
             { label: "Events", href: "/events", site: true },
+            { label: "My Events", href: "/events/my-events", site: true },
           ]}
           secondaryCtaLabel="Sign out"
           onSecondaryCtaClick={signOut}

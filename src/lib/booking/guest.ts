@@ -1,8 +1,5 @@
 import type { ExpertCard, GuestExpertCard, GuestExpertProfile, PublicExpert } from "./types";
 
-/** A guest sees one page of experts; the rest of the list is for members. */
-export const GUEST_PAGE_SIZE = 12;
-
 /** Sign-in or sign-up that comes back to `returnTo` (a path in this app). */
 export function guestAuthHref(page: "sign-in" | "sign-up", returnTo: string): string {
   return `/${page}?redirect=${encodeURIComponent(returnTo)}`;
@@ -20,7 +17,7 @@ export function guestReturnHref(page: "sign-in" | "sign-up", ref: string, book?:
 /** Where the navbar's Sign in / Register should come back to, from the public page the visitor is on. */
 export function guestReturnPath(pathname: string, search: string): string {
   if (/^\/directory\/preview\/[0-9a-f]{16}$/.test(pathname)) return `${pathname}/continue`;
-  return pathname === "/directory" || pathname.startsWith("/experts/") ? `${pathname}${search}` : "/dashboard";
+  return pathname === "/directory" || pathname === "/opportunities" || pathname === "/opportunities/post" || pathname.startsWith("/experts/") ? `${pathname}${search}` : "/dashboard";
 }
 
 /** What stands where the headline would be: a headline names the current title and company, so a guest gets the expertise instead. */

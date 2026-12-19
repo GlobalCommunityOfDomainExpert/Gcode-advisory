@@ -39,7 +39,17 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
           className={`border-border-light accent-primary focus-visible:ring-primary mt-0.5 size-5 shrink-0 rounded-sm border focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed ${className}`}
           {...props}
         />
-        {label && <span className="min-w-0">{label}</span>}
+        {label && (
+          <span className="min-w-0">
+            {label}
+            {props.required && (
+              <span className="text-danger" aria-hidden="true">
+                {" "}
+                *
+              </span>
+            )}
+          </span>
+        )}
       </label>
     );
   },

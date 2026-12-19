@@ -19,6 +19,8 @@ export interface MemberCard {
   title: string;
   location: string;
   pitch: string;
+  /** A few words for the card: skills, industry, what they are open to. */
+  chips: string[];
   verified: boolean;
   bookmarked: boolean;
 }

@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "local:setup": "node scripts/local/setup.mjs",
+    "local:dev": "node scripts/local/dev.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

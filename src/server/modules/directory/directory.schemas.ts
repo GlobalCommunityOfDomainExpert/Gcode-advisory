@@ -44,9 +44,9 @@ const paise = (value: string | null) => {
 };
 
 /** The query string of /directory/experts and /directory/guest. Anything malformed is ignored, as the handlers did. */
-export function parseDirectoryParams(q: URLSearchParams, guest = false): DirectoryParams {
+export function parseDirectoryParams(q: URLSearchParams): DirectoryParams {
   const sort = q.get("sort")?.toLowerCase();
-  const offset = digits(q.get("page_skip"), guest ? 3 : 6) ?? 0;
+  const offset = digits(q.get("page_skip"), 6) ?? 0;
   const limit = digits(q.get("page_len"), 3) ?? 12;
   return {
     term: clean(q.get("term"), 40),
@@ -57,17 +57,16 @@ export function parseDirectoryParams(q: URLSearchParams, guest = false): Directo
     sort: sort === "rating" || sort === "price" ? sort : "relevance",
     priceMinMinor: paise(q.get("price_min")),
     priceMaxMinor: paise(q.get("price_max")),
-    // signed-out visitors get three pages of twelve, no further
-    offset: guest ? Math.min(offset, 24) : offset,
-    limit: Math.min(Math.max(limit, 1), guest ? 12 : 50),
+    offset,
+    limit: Math.min(Math.max(limit, 1), 50),
   };
 }
 
 /** The directory's query string as an object (route() hands it over that way); the same rules as parseDirectoryParams. */
 const queryObject = z.record(z.string(), z.string());
 export const directoryQuerySchema = queryObject.transform((q) => parseDirectoryParams(new URLSearchParams(q)));
-/** Signed-out visitors: three pages of twelve, no further. */
-export const guestDirectoryQuerySchema = queryObject.transform((q) => parseDirectoryParams(new URLSearchParams(q), true));
+/** Signed-out visitors page through the same way; what they see of each expert is what is masked. */
+export const guestDirectoryQuerySchema = directoryQuerySchema;
 
 /** A user id as the database writes it: a 1–40 digit number on Oracle, a uuid on Postgres. */
 export const expertIdParamsSchema = z.object({ id: z.string().regex(new RegExp(`^(?:${USER_ID})$`), "Expert not found") });
