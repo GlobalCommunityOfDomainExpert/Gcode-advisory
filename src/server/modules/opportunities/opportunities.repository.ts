@@ -81,6 +81,8 @@ export interface ApplicationRow {
   opportunity_id: number;
   applicant_user_id: string;
   applicant_role: string | null;
+  /** Public profile slug, only when the applicant's profile is published and complete (what /experts/[slug] shows). */
+  profile_slug: string | null;
   status: string;
   reject_reason: string | null;
   source: string;
@@ -127,11 +129,12 @@ const POST_FROM = `gcode_opportunities o
   JOIN gcode_users u ON u.user_id = o.owner_user_id`;
 
 const APPLICATION_COLUMNS = `a.id, a.opportunity_id, CAST(a.applicant_user_id AS VARCHAR(40)) AS applicant_user_id,
-       r.role_name AS applicant_role, a.status, a.reject_reason, a.source, a.applied_at, a.status_changed_at,
+       r.role_name AS applicant_role, p.public_slug AS profile_slug, a.status, a.reject_reason, a.source, a.applied_at, a.status_changed_at,
        a.consent_at, a.consent_version, a.consent_share_phone, a.contact_name, a.contact_email, a.contact_phone`;
 
 const APPLICATION_FROM = `gcode_opportunity_applications a
-  LEFT JOIN gcode_roles r ON r.role_id = a.applicant_role_id`;
+  LEFT JOIN gcode_roles r ON r.role_id = a.applicant_role_id
+  LEFT JOIN gcode_profiles p ON p.user_id = a.applicant_user_id AND p.published = 'Y' AND p.completeness = 100`;
 
 // Junction table, lookup table, lookup column, and what goes in `extra`. Identifiers come from here only.
 const FACET_SOURCES: Record<FacetKind, { junction: string; lookup: string; key: string; extra: string }> = {

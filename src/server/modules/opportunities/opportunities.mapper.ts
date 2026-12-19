@@ -162,6 +162,7 @@ export function toApplication(r: ApplicationRow): ApplicationView {
     rejectReason: (r.reject_reason ?? null) as RejectReason | null,
     source: r.source as ApplySource,
     applicantRole: r.applicant_role ?? null,
+    profileSlug: r.profile_slug ?? null,
     appliedAt: iso(r.applied_at) as string,
     statusChangedAt: iso(r.status_changed_at),
     consentAt: iso(r.consent_at) as string,

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mail, Phone, Users } from "lucide-react";
-import { Badge, Button, Icon, Select, Skeleton } from "@/components/atoms";
+import { Badge, Button, ButtonLink, Icon, Select, Skeleton } from "@/components/atoms";
 import { Toast } from "@/components/layout";
 import { Banner, EmptyState, Modal, ToggleGroup } from "@/components/molecules";
 import { ApiError } from "@/lib/api/client";
@@ -174,9 +174,15 @@ export function ApplicantsPanel({ id, counts, initial }: { id: number; counts: A
               </div>
               <Contact c={a.contact} />
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="ghost" onClick={() => setProfile(a.id)}>
-                  View profile
-                </Button>
+                {a.profileSlug ? (
+                  <ButtonLink size="sm" variant="ghost" href={`/experts/${a.profileSlug}`} target="_blank" rel="noopener">
+                    View profile
+                  </ButtonLink>
+                ) : (
+                  <Button size="sm" variant="ghost" onClick={() => setProfile(a.id)}>
+                    View profile
+                  </Button>
+                )}
                 {a.allowedActions.map((act) =>
                   act === "reject" ? (
                     <Button key={act} size="sm" variant="outline" disabled={busy !== null} onClick={() => setRejecting(a)}>

@@ -113,6 +113,7 @@ function appRow(over: Record<string, unknown> = {}) {
     opportunity_id: 7,
     applicant_user_id: APPLICANT,
     applicant_role: "FRESHER",
+    profile_slug: null,
     status: "APPLIED",
     reject_reason: null,
     source: "BROWSE",

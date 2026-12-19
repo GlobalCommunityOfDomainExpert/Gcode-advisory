@@ -363,6 +363,8 @@ export interface ApplicationView {
   rejectReason: RejectReason | null;
   source: ApplySource;
   applicantRole: string | null;
+  /** Set when the applicant has a public profile to open at /experts/[slug]. */
+  profileSlug: string | null;
   appliedAt: string;
   statusChangedAt: string | null;
   consentAt: string;
