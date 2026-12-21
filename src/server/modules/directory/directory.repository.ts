@@ -13,7 +13,12 @@ import type { DirectoryParams } from "./directory.schemas";
 const LISTED = `FROM gcode_profiles p
   JOIN gcode_users u ON u.user_id = p.user_id
   JOIN gcode_roles ro ON ro.role_id = u.role_id AND ro.role_name = 'EXPERT'`;
-const ON_SHOW = `p.published = 'Y' AND p.completeness = 100`;
+/**
+ * Published and complete, as before. Plus profiles migrated from the old Oracle app (details.source = 'oracle'): they are listed
+ * whatever their completeness, so the directory is not empty on day one. Oracle has no jsonb, so there it stays the strict rule.
+ */
+const onShow = () =>
+  isPostgres() ? `((p.published = 'Y' AND p.completeness = 100) OR p.details->>'source' = 'oracle')` : `p.published = 'Y' AND p.completeness = 100`;
 /** A service with a price the expert can actually take. Read per query: PAYMENTS_ENABLED comes from the environment. */
 const payable = () => `sv.rate_minor IS NOT NULL AND (sv.rate_minor = 0 OR ${canTakePaidSql("sv.user_id")})`;
 
@@ -101,10 +106,11 @@ export function createDirectoryRepository(source: DbSource = standalone) {
         `SELECT x.*, COUNT(*) OVER () AS tot, COALESCE(SUM(x.bk) OVER (), 0) AS nbook
            FROM (
              SELECT ${PERSON}, u.user_id AS id_num, ${bookable()} AS bk,
+                    CASE WHEN u.profile_photo_url IS NOT NULL AND u.profile_photo_url <> '' THEN 1 ELSE 0 END AS has_photo,
                     (SELECT MAX(rt.rating_avg) FROM v_gcode_user_rating rt WHERE rt.user_id = u.user_id) AS rate_avg,
                     (SELECT MIN(sv.rate_minor) FROM gcode_services sv WHERE sv.user_id = u.user_id AND sv.rate_minor IS NOT NULL) AS price_from
                ${LISTED}
-              WHERE ${ON_SHOW}
+              WHERE ${onShow()}
                 AND (CAST(:pat AS VARCHAR(4000)) IS NULL
                   OR LOWER(u.full_name) LIKE :pat ESCAPE '\\'
                   OR LOWER(COALESCE(p.headline, ' ')) LIKE :pat ESCAPE '\\'
@@ -124,8 +130,10 @@ export function createDirectoryRepository(source: DbSource = standalone) {
            ) x
           WHERE :only_bookable = 0 OR x.bk = 1
           ORDER BY CASE WHEN :sort_by = 'rating' THEN COALESCE(x.rate_avg, 0) END DESC NULLS LAST,
+                   CASE WHEN :sort_by = 'relevance' THEN x.has_photo END DESC NULLS LAST,
                    x.bk DESC,
                    CASE WHEN :sort_by = 'price' THEN x.price_from END ASC NULLS LAST,
+                   x.has_photo DESC,
                    x.rate_avg DESC NULLS LAST, x.full_name, x.id_num
          OFFSET :skip_rows ROWS FETCH NEXT :take_rows ROWS ONLY`,
         {
@@ -136,7 +144,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
     },
 
     async person(userId: string): Promise<PersonRow | null> {
-      const [row] = await rows<PersonRow>(`SELECT ${PERSON} ${LISTED} WHERE p.user_id = :userId AND ${ON_SHOW}`, { userId });
+      const [row] = await rows<PersonRow>(`SELECT ${PERSON} ${LISTED} WHERE p.user_id = :userId AND ${onShow()}`, { userId });
       return row ?? null;
     },
 
@@ -165,7 +173,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
 
     /** Everyone on show, for matching a guest preview reference. */
     listed() {
-      return rows<{ user_id: string; public_slug: string | null }>(`SELECT CAST(p.user_id AS VARCHAR(40)) AS user_id, p.public_slug ${LISTED} WHERE ${ON_SHOW}`);
+      return rows<{ user_id: string; public_slug: string | null }>(`SELECT CAST(p.user_id AS VARCHAR(40)) AS user_id, p.public_slug ${LISTED} WHERE ${onShow()}`);
     },
 
     ratings(userIds: string[]) {
@@ -206,21 +214,21 @@ export function createDirectoryRepository(source: DbSource = standalone) {
         `SELECT d.name AS "value", COUNT(DISTINCT ed.user_id) AS "count"
            FROM gcode_expert_domains ed
            JOIN gcode_domains d ON d.id = ed.domain_id
-           JOIN gcode_profiles p ON p.user_id = ed.user_id AND ${ON_SHOW}
+           JOIN gcode_profiles p ON p.user_id = ed.user_id AND ${onShow()}
            JOIN gcode_users u ON u.user_id = ed.user_id
            JOIN gcode_roles ro ON ro.role_id = u.role_id AND ro.role_name = 'EXPERT'
           GROUP BY d.name ORDER BY d.name FETCH FIRST 200 ROWS ONLY`,
       );
       const locations = await rows<{ value: string; count: number }>(
         `SELECT u.location AS "value", COUNT(*) AS "count" ${LISTED}
-          WHERE ${ON_SHOW} AND u.location IS NOT NULL
+          WHERE ${onShow()} AND u.location IS NOT NULL
           GROUP BY u.location ORDER BY u.location FETCH FIRST 200 ROWS ONLY`,
       );
       const services = await rows<{ value: string; count: number }>(
         `SELECT st.name AS "value", COUNT(DISTINCT sv.user_id) AS "count"
            FROM gcode_services sv
            JOIN gcode_service_types st ON st.id = sv.service_type_id
-           JOIN gcode_profiles p ON p.user_id = sv.user_id AND ${ON_SHOW}
+           JOIN gcode_profiles p ON p.user_id = sv.user_id AND ${onShow()}
            JOIN gcode_users u ON u.user_id = sv.user_id
            JOIN gcode_roles ro ON ro.role_id = u.role_id AND ro.role_name = 'EXPERT'
           WHERE ${payable()}
@@ -228,7 +236,7 @@ export function createDirectoryRepository(source: DbSource = standalone) {
       );
       const [max] = await rows<{ max_price: number }>(
         `SELECT COALESCE(MAX(sv.rate_minor), 0) AS max_price
-           FROM gcode_services sv JOIN gcode_profiles p ON p.user_id = sv.user_id AND ${ON_SHOW}
+           FROM gcode_services sv JOIN gcode_profiles p ON p.user_id = sv.user_id AND ${onShow()}
           WHERE ${payable()}`,
       );
       return { domains, locations, services, maxPriceMinor: max?.max_price ?? 0 };
