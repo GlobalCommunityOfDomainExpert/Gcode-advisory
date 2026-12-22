@@ -1,7 +1,10 @@
 "use client";
 
-import { ReactNode, useSyncExternalStore } from "react";
+import { ReactNode, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
+import { MessageSquarePlus } from "lucide-react";
+import { Icon } from "@/components/atoms";
+import { FeedbackDialog } from "@/components/molecules";
 import { ProfileMenu, ProfileMenuUser } from "./profile-menu";
 import { AppShell } from "./app-shell";
 import { Navbar, NavLink } from "./navbar";
@@ -95,6 +98,7 @@ export function AuthedShell({
   const pathname = usePathname() ?? "";
   const showSidebar = !(hideSidebar ?? hideSidebarOn.some((r) => matchesRoute(pathname, r)));
   const [open, toggle] = useSidebarOpen();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const sidebar = <Sidebar variant="bare" links={sidebarLinks} profileCompletion={profileCompletion} />;
   const desktopSidebar = (
     <Sidebar variant="bare" links={sidebarLinks} profileCompletion={profileCompletion} compact={!open} />
@@ -112,6 +116,7 @@ export function AuthedShell({
               onViewProfile={onViewProfile}
               onSettings={onSettings}
               onRefer={onRefer}
+              onFeedback={() => setFeedbackOpen(true)}
               onLogout={onLogout}
             />
           }
@@ -123,6 +128,18 @@ export function AuthedShell({
       sidebarCompact={!open}
     >
       {children}
+      {/* Same as GCODE Events: a "Send feedback" pill on every signed-in page, kept out of the focused flows */}
+      {showSidebar && (
+        <button
+          type="button"
+          onClick={() => setFeedbackOpen(true)}
+          className="bg-surface-light text-small text-text-primary border-border-light hover:bg-bg-light focus-visible:ring-primary fixed bottom-4 left-4 z-30 flex items-center gap-2 rounded-full border px-4 py-2 font-medium shadow-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+        >
+          <Icon icon={MessageSquarePlus} size="sm" className="text-secondary" />
+          Send feedback
+        </button>
+      )}
+      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </AppShell>
   );
 }
