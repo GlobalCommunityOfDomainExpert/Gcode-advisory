@@ -5,6 +5,9 @@ import { Button, Input, RemoveIconButton, SectionLabel, Textarea } from "@/compo
 import { X, type LucideIcon } from "lucide-react";
 import { Chip, FormField } from "@/components/molecules";
 import { SKILL_SUGGESTIONS } from "@/lib/profile/options";
+import { v1Request } from "@/lib/api/client";
+import { FinderField } from "./finder-field";
+import type { SkillMatches } from "@/server/modules/profile/profile.schemas";
 
 /* Small form building blocks shared by the profile tabs. They only render and report changes; the editor owns state. */
 
@@ -19,6 +22,7 @@ export function TextField({
   type = "text",
   maxLength = 200,
   disabled,
+  required,
 }: {
   id: string;
   label: string;
@@ -30,10 +34,11 @@ export function TextField({
   type?: "text" | "url" | "email" | "tel" | "number";
   maxLength?: number;
   disabled?: boolean;
+  required?: boolean;
 }) {
   return (
-    <FormField label={label} htmlFor={id} hint={hint}>
-      <Input id={id} type={type} icon={icon} value={value} placeholder={placeholder} maxLength={maxLength} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
+    <FormField label={label} htmlFor={id} hint={hint} required={required}>
+      <Input id={id} aria-required={required} type={type} icon={icon} value={value} placeholder={placeholder} maxLength={maxLength} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
     </FormField>
   );
 }
@@ -47,19 +52,21 @@ export function TextAreaField({
   max,
   hint,
   placeholder,
+  required,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
+  required?: boolean;
   rows?: number;
   max: number;
   hint?: string;
   placeholder?: string;
 }) {
   return (
-    <FormField label={label} htmlFor={id} hint={hint}>
-      <Textarea id={id} rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    <FormField label={label} htmlFor={id} hint={hint} required={required}>
+      <Textarea id={id} aria-required={required} rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
       <p className="text-small text-text-secondary text-right tabular-nums">
         {value.length} / {max}
       </p>
@@ -197,9 +204,9 @@ export function SearchSelect({
   );
 }
 
-export function SelectField({ id, label, value, options, onChange, placeholder = "Select…" }: { id: string; label: string; value: string; options: string[]; onChange: (v: string) => void; placeholder?: string }) {
+export function SelectField({ id, label, value, options, onChange, placeholder = "Select…", required }: { id: string; label: string; value: string; options: string[]; onChange: (v: string) => void; placeholder?: string; required?: boolean }) {
   return (
-    <FormField label={label} htmlFor={id}>
+    <FormField label={label} htmlFor={id} required={required}>
       <SearchSelect id={id} value={value} options={options} onChange={onChange} placeholder={placeholder} />
     </FormField>
   );
@@ -207,9 +214,9 @@ export function SelectField({ id, label, value, options, onChange, placeholder =
 
 export const Grid2 = ({ children }: { children: ReactNode }) => <div className="grid gap-4 sm:grid-cols-2">{children}</div>;
 
-export function ChipGroup({ id, label, hint, options, selected, onToggle }: { id: string; label: string; hint?: string; options: string[]; selected: string[]; onToggle: (v: string) => void }) {
+export function ChipGroup({ id, label, hint, options, selected, onToggle, required }: { id: string; label: string; required?: boolean; hint?: string; options: string[]; selected: string[]; onToggle: (v: string) => void }) {
   return (
-    <FormField label={label} htmlFor={id} hint={hint}>
+    <FormField label={label} htmlFor={id} hint={hint} required={required}>
       <div id={id} className="flex flex-wrap gap-2">
         {options.map((o) => (
           <Chip key={o} selected={selected.includes(o)} onClick={() => onToggle(o)}>
@@ -222,7 +229,7 @@ export function ChipGroup({ id, label, hint, options, selected, onToggle }: { id
 }
 
 /** Suggested skills plus any the user adds. Custom skills are kept as chips too. */
-export function SkillsField({ skills, onChange }: { skills: string[]; onChange: (next: string[]) => void }) {
+export function SkillsField({ skills, onChange, required }: { skills: string[]; onChange: (next: string[]) => void; required?: boolean }) {
   const [draft, setDraft] = useState("");
   const [found, setFound] = useState<string[]>([]);
   const [settled, setSettled] = useState(""); // the text the current `found` answers
@@ -249,13 +256,12 @@ export function SkillsField({ skills, onChange }: { skills: string[]; onChange: 
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/profile/skills?q=${encodeURIComponent(q)}`, { signal: ctrl.signal, cache: "no-store" });
-        if (!res.ok) throw new Error("lookup failed");
-        const data = (await res.json()) as { skills?: string[] };
+        const data = await v1Request<SkillMatches>("/profile/skills", { query: { q }, cache: "no-store" });
+        if (ctrl.signal.aborted) return; // typed on since: a newer lookup is on its way
         setFound(data.skills ?? []);
         setSettled(q);
-      } catch (e) {
-        if ((e as Error).name === "AbortError") return;
+      } catch {
+        if (ctrl.signal.aborted) return;
         const lower = q.toLowerCase();
         setFound(SKILL_SUGGESTIONS.filter((s) => s.toLowerCase().split(/\s+/).some((w) => w.startsWith(lower)) || s.toLowerCase().startsWith(lower)));
         setSettled(q);
@@ -277,7 +283,7 @@ export function SkillsField({ skills, onChange }: { skills: string[]; onChange: 
   const add = () => commit(active >= 0 && rows[active] ? rows[active].value : draft);
 
   return (
-    <FormField label="Skills & tools" htmlFor="skills" hint="Pick from suggestions or add your own.">
+    <FormField label="Skills & tools" required={required} htmlFor="skills" hint="Pick from suggestions or add your own.">
       <div id="skills" className="flex flex-wrap gap-2">
         {options.map((o) => (
           <Chip key={o} selected={skills.includes(o)} onClick={() => toggle(o)}>
@@ -361,6 +367,7 @@ export interface ListFieldDef<T> {
   wide?: boolean;
   type?: "text" | "url" | "email" | "tel";
   max?: number;
+  finder?: "company" | "school";
 }
 
 /** A repeatable group of fields (roles, education, projects, contacts). Always shows at least one row. */
@@ -401,6 +408,9 @@ export function ListEditor<T extends object>({
               const value = String((row as Record<string, unknown>)[f.key] ?? "");
               return (
                 <div key={f.key} className={f.wide ? "sm:col-span-2" : undefined}>
+                  {f.finder ? (
+                    <FinderField id={id} kind={f.finder} label={f.label} value={value} placeholder={f.placeholder} onChange={(v) => set(i, f.key, v)} />
+                  ) : (
                   <FormField label={f.label} htmlFor={id}>
                     {f.area ? (
                       <Textarea id={id} rows={3} value={value} placeholder={f.placeholder} maxLength={f.max ?? 500} onChange={(e) => set(i, f.key, e.target.value)} />
@@ -408,6 +418,7 @@ export function ListEditor<T extends object>({
                       <Input id={id} type={f.type ?? "text"} value={value} placeholder={f.placeholder} maxLength={f.max ?? 150} onChange={(e) => set(i, f.key, e.target.value)} />
                     )}
                   </FormField>
+                  )}
                 </div>
               );
             })}

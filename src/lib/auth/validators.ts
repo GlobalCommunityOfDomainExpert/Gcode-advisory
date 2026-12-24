@@ -27,14 +27,6 @@ export function normalizeOtp(value: string): string | null {
   return code.length === OTP_LENGTH ? code : null;
 }
 
-/** The four stakeholder roles a new account can choose. Values are `GCODE_ROLES.ROLE_NAME`. */
-export const SIGN_UP_ROLES = ["EXPERT", "FRESHER", "STARTUP", "INSTITUTION"] as const;
-export type SignUpRole = (typeof SIGN_UP_ROLES)[number];
-
-export function isSignUpRole(value: unknown): value is SignUpRole {
-  return typeof value === "string" && (SIGN_UP_ROLES as readonly string[]).includes(value);
-}
-
 /** Reset tokens are opaque; only check the shape so junk never reaches the backend. */
 export function isResetToken(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9._~-]{16,512}$/.test(value);

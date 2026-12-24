@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { AuthDialog } from "../_components/auth-dialog";
-import { ForgotPasswordForm } from "../_components/forgot-password-form";
+import { sharedAuthPage } from "@/lib/server/env";
+import { toSharedAuth } from "@/lib/server/shared-auth";
 
-export const metadata: Metadata = { title: "Forgot password" };
+export const metadata: Metadata = {
+  title: "Forgot password",
+  robots: { index: false },
+};
 
-export default function ForgotPasswordPage() {
-  return (
-    <AuthDialog closeTo="/sign-in" title="Forgot Password" subtitle="Enter your email and we’ll send you a link to reset it">
-      <ForgotPasswordForm />
-    </AuthDialog>
-  );
+/** Passwords are reset on gcode.in (same GCODE_PASSWORD_RESETS table). */
+export default async function ForgotPasswordPage() {
+  return toSharedAuth(sharedAuthPage("/forgot-password"));
 }

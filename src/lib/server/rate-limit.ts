@@ -1,27 +1,29 @@
+import { createRateLimitRepository } from "@globalcommunityofdomainexpert/rate-limit";
+
 /**
- * Fixed-window attempt limiter, held in memory. Good for one server process; behind several instances (or
- * serverless) each keeps its own count, so move this to a shared store (Redis, or an ORDS table) before relying on
- * it at scale. Pair a per-IP key with a per-account key: one attacker can't grind one account from many places for
- * free, and can't lock a victim out of everything from one place.
+ * Fixed-window attempt limiter, counted in the database (GCODE_RATE_LIMITS, through the shared rate-limit package), so every
+ * server instance shares one count, as in Gcode-Events and gcode.in. If the database can't be reached (or isn't configured,
+ * e.g. local work with no database) it falls back to a count held in this process, so a database problem never blocks a
+ * request and never leaves a route without a limit. Pair a per-IP key with a per-account key: one attacker can't grind one
+ * account from many places for free, and can't lock a victim out of everything from one place.
  */
-interface Window {
-  count: number;
-  resetAt: number;
-}
-
-const windows = new Map<string, Window>();
-const MAX_KEYS = 10_000;
-
 export interface LimitResult {
   allowed: boolean;
   retryAfterSeconds: number;
 }
 
-export function hit(key: string, limit: number, windowSeconds: number): LimitResult {
-  // Local testing only: DISABLE_RATE_LIMIT=true in .env.local. Ignored in a production build.
-  if (process.env.DISABLE_RATE_LIMIT === "true" && process.env.NODE_ENV !== "production") {
-    return { allowed: true, retryAfterSeconds: 0 };
-  }
+const repo = createRateLimitRepository();
+// Keys are shared with the other apps' limits in one table.
+const PREFIX = "advisory:";
+
+interface Window {
+  count: number;
+  resetAt: number;
+}
+const windows = new Map<string, Window>();
+const MAX_KEYS = 10_000;
+
+function hitInMemory(key: string, limit: number, windowSeconds: number): LimitResult {
   const now = Date.now();
   if (windows.size > MAX_KEYS) {
     for (const [k, w] of windows) if (w.resetAt <= now) windows.delete(k);
@@ -38,7 +40,23 @@ export function hit(key: string, limit: number, windowSeconds: number): LimitRes
     : { allowed: true, retryAfterSeconds: 0 };
 }
 
-/** Clears a key after a success so honest users who fumbled once aren't penalised. */
-export function reset(key: string): void {
-  windows.delete(key);
+let warned = false;
+
+export async function hit(key: string, limit: number, windowSeconds: number): Promise<LimitResult> {
+  // Local testing only: DISABLE_RATE_LIMIT=true in .env.local. Ignored in a production build.
+  if (process.env.DISABLE_RATE_LIMIT === "true" && process.env.NODE_ENV !== "production") {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+  try {
+    const { hits, windowStart } = await repo.hit(PREFIX + key, windowSeconds);
+    if (hits <= limit) return { allowed: true, retryAfterSeconds: 0 };
+    const elapsed = (Date.now() - windowStart.getTime()) / 1000;
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(windowSeconds - elapsed)) };
+  } catch (err) {
+    if (!warned) {
+      warned = true;
+      console.error("[rate-limit] database count unavailable, counting in memory", err);
+    }
+    return hitInMemory(key, limit, windowSeconds);
+  }
 }

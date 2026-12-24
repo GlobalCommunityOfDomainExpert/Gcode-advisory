@@ -8,9 +8,11 @@ import { EmptyState } from "@/components/molecules";
 import { PublishControl } from "@/components/profile-view/publish-control";
 import { dateColumn, fmtDay, fmtTime, rupees } from "@/lib/booking/time";
 import { statusText, STATUS_TONE } from "@/lib/booking/status";
-import type { BookingList, BookingView, Earnings } from "@/lib/booking/types";
+import type { BookingView } from "@/lib/booking/types";
 import { ROLE_BY_NAME } from "@/lib/profile/types";
-import { ords } from "@/lib/server/ords";
+import { attempt } from "@/lib/server/attempt";
+import { bookingService } from "@/server/modules/booking/booking.service";
+import { payoutService } from "@/server/modules/payout/payout.service";
 import { loadProfile } from "@/lib/server/profile";
 import { getSession } from "@/lib/server/session";
 
@@ -197,8 +199,8 @@ export default async function DashboardPage() {
 
   const [profile, upcoming, earnings] = await Promise.all([
     loadProfile({ session, role }),
-    ords<BookingList>("/bookings/me?tab=upcoming&page_len=100", { token: session.token }),
-    isExpert ? ords<Earnings>("/payouts/earnings", { token: session.token }) : Promise.resolve(null),
+    attempt(() => bookingService.list(session.userId, { tab: "upcoming", len: 100 })),
+    isExpert ? attempt(() => payoutService.earnings(session.userId)) : Promise.resolve(null),
   ]);
   if (!profile) return <EmptyState icon={LayoutDashboard} title="We couldn’t load your dashboard" description="Please refresh the page in a moment." />;
 

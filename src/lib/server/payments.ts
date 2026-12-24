@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { CashfreeError, cashfree, toMinor, type Cashfree } from "./cashfree";
-import { siteOrigin } from "./env";
-import { ords, type OrdsResult } from "./ords";
+import { CashfreeError, cashfree, toMinor, type Cashfree } from "@globalcommunityofdomainexpert/cashfree";
+import { siteUrl } from "./env";
+import { backend, type BackendResult } from "./backend";
 import type { PaymentOrder, PayoutAccount } from "@/lib/booking/types";
 
 /**
@@ -17,18 +17,18 @@ import type { PaymentOrder, PayoutAccount } from "@/lib/booking/types";
  *   processPayouts  create or check each queued expert payout, report the result.
  */
 
-export type ServerApi = <T>(path: string, body?: unknown, method?: "GET" | "POST") => Promise<OrdsResult<T>>;
+export type ServerApi = <T>(path: string, body?: unknown, method?: "GET" | "POST") => Promise<BackendResult<T>>;
 
-/** The default backend call: ORDS with the payment server key. */
+/** The default backend call, carrying the payment server key. */
 export function serverApi(): ServerApi {
   return (path, body, method) => {
     const key = process.env.PAYMENT_SERVER_KEY;
     if (!key) return Promise.resolve({ ok: false, status: 503, message: "PAYMENT_SERVER_KEY is not set" } as const);
-    return ords(path, { method: method ?? (body === undefined ? "GET" : "POST"), body, headers: { "X-Server-Key": key } });
+    return backend(path, { method: method ?? (body === undefined ? "GET" : "POST"), body, headers: { "X-Server-Key": key } });
   };
 }
 
-interface Intent extends Partial<PaymentOrder> {
+export interface Intent extends Partial<PaymentOrder> {
   needsOrder?: boolean;
   orderId: string;
   bookingId: number;
@@ -41,11 +41,18 @@ interface Intent extends Partial<PaymentOrder> {
 export const ORDER_ID = /^GCB(\d{1,18})N(\d{1,3})$/;
 export const bookingOfOrder = (orderId: string): string | null => ORDER_ID.exec(orderId)?.[1] ?? null;
 
-export type StartResult = { ok: true; data: PaymentOrder & { checkoutMode?: "sandbox" | "production" } } | Extract<OrdsResult<never>, { ok: false }>;
+export type StartResult = { ok: true; data: PaymentOrder & { checkoutMode?: "sandbox" | "production" } } | Extract<BackendResult<never>, { ok: false }>;
 
-/** POST /api/booking/:id/pay. With the STUB gateway the database does everything; with Cashfree this creates the order. */
-export async function startPayment(token: string, bookingId: string, cf: Cashfree | null = cashfree(), api: ServerApi = serverApi(), origin = siteOrigin(), call = ords): Promise<StartResult> {
-  const first = await call<Intent | PaymentOrder>(`/bookings/${bookingId}/pay`, { method: "POST", body: {}, token });
+/** The booker's own call that opens (or returns) the order: the database's `/bookings/:id/pay`, run as the signed-in person. */
+export type OpenOrder = () => Promise<BackendResult<Intent | PaymentOrder>>;
+
+/**
+ * POST /api/v1/booking/:id/pay. With the STUB gateway the database does everything; with Cashfree this creates the order.
+ * `open` is the database call made as the booker (paymentsService passes it, for either database).
+ */
+export async function startPayment(open: OpenOrder, bookingId: string, cf: Cashfree | null = cashfree(), api: ServerApi = serverApi(), origin?: string): Promise<StartResult> {
+  origin ??= await siteUrl();
+  const first = await open();
   if (!first.ok) return first;
   const data = first.data as Intent;
   if (!data.needsOrder) {
@@ -103,7 +110,7 @@ interface EventArgs {
 
 export type EventResult = "OK" | "DUPLICATE" | "IGNORED" | "MISMATCH" | "ERROR";
 
-async function report(api: ServerApi, e: EventArgs): Promise<OrdsResult<{ result: EventResult }>> {
+async function report(api: ServerApi, e: EventArgs): Promise<BackendResult<{ result: EventResult }>> {
   return api<{ result: EventResult }>("/payments/events", e);
 }
 
@@ -327,17 +334,21 @@ export const maskUpi = (upi: string): string => {
   return `${name.slice(0, 2)}***@${handle}`;
 };
 
+/** Tells the database the masked account, as the signed-in expert, with the payment server key: PUT `/payouts/account`. */
+export type SaveAccount = (masked: Record<string, unknown>, serverKey: string) => Promise<BackendResult<PayoutAccount>>;
+
 /**
- * PUT /api/payout/account. The full account number / UPI id is checked here, sent to Cashfree to make a beneficiary, and then
+ * PUT /api/v1/payout/account. The full account number / UPI id is checked here, sent to Cashfree to make a beneficiary, and then
  * dropped: the database is told only the beneficiary id and a masked label. Nothing is saved unless Cashfree accepted it.
+ * `save` is the database call made as the expert (payoutService passes it, for either database).
  */
 export async function savePayoutAccount(
-  who: { token: string; email?: string },
+  who: { email?: string },
   input: PayoutAccountInput,
+  save: SaveAccount,
   cf: Cashfree | null = cashfree(),
-  call = ords,
   key = process.env.PAYMENT_SERVER_KEY,
-): Promise<OrdsResult<PayoutAccount>> {
+): Promise<BackendResult<PayoutAccount>> {
   const holderName = input.holderName.trim();
   if (holderName.length < 2 || holderName.length > 120) return fail(400, "Enter the account holder's name");
   let upiId: string | undefined;
@@ -370,7 +381,7 @@ export async function savePayoutAccount(
       ? { method: "UPI", holderName, beneficiaryId, upiMasked: maskUpi(upiId as string) }
       : { method: "BANK", holderName, beneficiaryId, accountLast4: (accountNo as string).slice(-4), ifsc };
   if (!key) return fail(503, "Payout accounts cannot be saved yet. Please try again later.");
-  return call<PayoutAccount>("/payouts/account", { method: "PUT", body: masked, token: who.token, headers: { "X-Server-Key": key } });
+  return save(masked, key);
 }
 
 /** Everything the scheduler runs, one after the other. Safe to call as often as every few minutes. */

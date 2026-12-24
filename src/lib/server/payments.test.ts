@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { CashfreeError, type Cashfree } from "./cashfree";
+import { CashfreeError, type Cashfree } from "@globalcommunityofdomainexpert/cashfree";
 import { bookingOfOrder, handleWebhook, maskUpi, processPayouts, processRefunds, reconcile, runPaymentJobs, savePayoutAccount, startPayment, verifyOrder, type ServerApi } from "./payments";
 
-vi.mock("./ords", () => ({ ords: vi.fn() }));
-vi.mock("./env", () => ({ siteOrigin: () => "https://app.test", ordsBaseUrl: () => "http://ords" }));
+vi.mock("./backend", () => ({ backend: vi.fn() }));
+vi.mock("./env", () => ({ siteOrigin: () => "https://app.test" }));
 
 /** A backend call that answers by path and records what it was sent. */
 function api(answers: Record<string, unknown> = {}) {
@@ -32,7 +32,7 @@ describe("startPayment", () => {
 
   it("passes an already-open order straight through (and the mode)", async () => {
     const call = vi.fn(async () => ({ ok: true, data: { orderId: "STUB_1", gateway: "STUB" } }));
-    const out = await startPayment("tok", "5", cfStub(), api().fn, "https://app.test", call as never);
+    const out = await startPayment(call as never, "5", cfStub(), api().fn, "https://app.test");
     expect(out).toMatchObject({ ok: true, data: { orderId: "STUB_1", checkoutMode: "sandbox" } });
   });
 
@@ -40,7 +40,7 @@ describe("startPayment", () => {
     const call = vi.fn(async () => ({ ok: true, data: intent }));
     const createOrder = vi.fn(async (o: unknown) => (void o, { orderId: "GCB5N1", paymentSessionId: "session_1" }));
     const { fn, calls } = api({ "/payments/orders": { orderId: "GCB5N1", status: "CREATED", paymentSessionId: "session_1" } });
-    const out = await startPayment("tok", "5", cfStub({ createOrder }), fn, "https://app.test", call as never);
+    const out = await startPayment(call as never, "5", cfStub({ createOrder }), fn, "https://app.test");
     expect(out).toMatchObject({ ok: true, data: { paymentSessionId: "session_1", checkoutMode: "sandbox" } });
     const sent = createOrder.mock.calls[0][0] as { returnUrl: string; notifyUrl?: string; amountMinor: number };
     expect(sent.returnUrl).toBe("https://app.test/book/return?order_id={order_id}");
@@ -52,7 +52,7 @@ describe("startPayment", () => {
   it("sends no webhook address from plain http (local development)", async () => {
     const call = vi.fn(async () => ({ ok: true, data: intent }));
     const createOrder = vi.fn(async (o: unknown) => (void o, { orderId: "GCB5N1", paymentSessionId: "s" }));
-    await startPayment("tok", "5", cfStub({ createOrder }), api({ "/payments/orders": { orderId: "x" } }).fn, "http://localhost:3000", call as never);
+    await startPayment(call as never, "5", cfStub({ createOrder }), api({ "/payments/orders": { orderId: "x" } }).fn, "http://localhost:3000");
     expect((createOrder.mock.calls[0][0] as { notifyUrl?: string }).notifyUrl).toBeUndefined();
   });
 
@@ -63,7 +63,7 @@ describe("startPayment", () => {
     });
     const getOrderSession = vi.fn(async () => ({ orderId: "GCB5N1", paymentSessionId: "old_session" }));
     const { fn, calls } = api({ "/payments/orders": { orderId: "GCB5N1" } });
-    const out = await startPayment("tok", "5", cfStub({ createOrder, getOrderSession }), fn, "https://app.test", call as never);
+    const out = await startPayment(call as never, "5", cfStub({ createOrder, getOrderSession }), fn, "https://app.test");
     expect(out.ok).toBe(true);
     expect((calls[0].body as { sessionId: string }).sessionId).toBe("old_session");
   });
@@ -73,15 +73,15 @@ describe("startPayment", () => {
     const createOrder = vi.fn(async () => {
       throw new CashfreeError("network", "secret detail");
     });
-    const bad = await startPayment("tok", "5", cfStub({ createOrder }), api().fn, "https://app.test", call as never);
+    const bad = await startPayment(call as never, "5", cfStub({ createOrder }), api().fn, "https://app.test");
     expect(bad).toEqual({ ok: false, status: 502, message: "We couldn’t start the payment. Please try again." });
-    const none = await startPayment("tok", "5", null, api().fn, "https://app.test", call as never);
+    const none = await startPayment(call as never, "5", null, api().fn, "https://app.test");
     expect(none).toMatchObject({ ok: false, status: 409 });
   });
 
   it("returns the database's refusal as is", async () => {
     const call = vi.fn(async () => ({ ok: false, status: 409, message: "This booking is not waiting for payment" }));
-    expect(await startPayment("tok", "5", cfStub(), api().fn, "https://app.test", call as never)).toMatchObject({ ok: false, status: 409 });
+    expect(await startPayment(call as never, "5", cfStub(), api().fn, "https://app.test")).toMatchObject({ ok: false, status: 409 });
   });
 });
 
@@ -244,7 +244,7 @@ describe("processPayouts", () => {
 });
 
 describe("savePayoutAccount", () => {
-  const who = { token: "tok", email: "a@b.in" };
+  const who = { email: "a@b.in" };
   const key = "k".repeat(20);
   const upi = { method: "UPI" as const, holderName: "Asha Rao", upiId: "Asha@OkBank" };
   const okCall = () => vi.fn(async () => ({ ok: true as const, data: { hasAccount: true } }));
@@ -255,19 +255,18 @@ describe("savePayoutAccount", () => {
   it("registers with Cashfree, then tells the database only the id and a mask", async () => {
     const createBeneficiary = vi.fn(async () => ({ beneficiaryId: "x" }));
     const call = okCall();
-    const out = await savePayoutAccount(who, upi, cfStub({ createBeneficiary }), call as never, key);
+    const out = await savePayoutAccount(who, upi, call as never, cfStub({ createBeneficiary }), key);
     expect(out.ok).toBe(true);
     expect(createBeneficiary).toHaveBeenCalledWith(expect.objectContaining({ method: "UPI", upiId: "asha@okbank", email: "a@b.in" }));
-    const [path, opts] = call.mock.calls[0] as unknown as [string, { method: string; body: Record<string, unknown>; token: string; headers: Record<string, string> }];
-    expect(path).toBe("/payouts/account");
-    expect(opts).toMatchObject({ method: "PUT", token: "tok", headers: { "X-Server-Key": key } });
-    expect(opts.body).toMatchObject({ method: "UPI", beneficiaryId: expect.stringMatching(/^GCU[0-9a-f]{20}$/), upiMasked: "as***@okbank" });
-    expect(JSON.stringify(opts.body)).not.toContain("asha@okbank");
+    const [body, serverKey] = call.mock.calls[0] as unknown as [Record<string, unknown>, string];
+    expect(serverKey).toBe(key);
+    expect(body).toMatchObject({ method: "UPI", beneficiaryId: expect.stringMatching(/^GCU[0-9a-f]{20}$/), upiMasked: "as***@okbank" });
+    expect(JSON.stringify(body)).not.toContain("asha@okbank");
   });
   it("sends a bank account's last 4 digits and IFSC only", async () => {
     const call = okCall();
-    await savePayoutAccount(who, { method: "BANK", holderName: "Asha Rao", accountNo: "1234 5678 9012", ifsc: "hdfc0001234" }, cfStub({ createBeneficiary: vi.fn(async () => ({})) }), call as never, key);
-    const body = (call.mock.calls[0] as unknown as [string, { body: Record<string, unknown> }])[1].body;
+    await savePayoutAccount(who, { method: "BANK", holderName: "Asha Rao", accountNo: "1234 5678 9012", ifsc: "hdfc0001234" }, call as never, cfStub({ createBeneficiary: vi.fn(async () => ({})) }), key);
+    const body = (call.mock.calls[0] as unknown as [Record<string, unknown>, string])[0];
     expect(body).toMatchObject({ method: "BANK", accountLast4: "9012", ifsc: "HDFC0001234" });
     expect(JSON.stringify(body)).not.toContain("123456789012");
   });
@@ -275,22 +274,22 @@ describe("savePayoutAccount", () => {
     const createBeneficiary = vi.fn();
     const call = okCall();
     const cf = cfStub({ createBeneficiary });
-    expect(await savePayoutAccount(who, { ...upi, upiId: "nope" }, cf, call as never, key)).toMatchObject({ ok: false, status: 400 });
-    expect(await savePayoutAccount(who, { method: "BANK", holderName: "A B", accountNo: "123", ifsc: "HDFC0001234" }, cf, call as never, key)).toMatchObject({ ok: false, status: 400 });
-    expect(await savePayoutAccount(who, { method: "BANK", holderName: "A B", accountNo: "123456789012", ifsc: "X" }, cf, call as never, key)).toMatchObject({ ok: false, status: 400 });
+    expect(await savePayoutAccount(who, { ...upi, upiId: "nope" }, call as never, cf, key)).toMatchObject({ ok: false, status: 400 });
+    expect(await savePayoutAccount(who, { method: "BANK", holderName: "A B", accountNo: "123", ifsc: "HDFC0001234" }, call as never, cf, key)).toMatchObject({ ok: false, status: 400 });
+    expect(await savePayoutAccount(who, { method: "BANK", holderName: "A B", accountNo: "123456789012", ifsc: "X" }, call as never, cf, key)).toMatchObject({ ok: false, status: 400 });
     expect(createBeneficiary).not.toHaveBeenCalled();
     expect(call).not.toHaveBeenCalled();
   });
   it("saves nothing when Cashfree refuses or is down, or payouts are not configured", async () => {
     const call = okCall();
     const refused = cfStub({ createBeneficiary: vi.fn(async () => { throw new CashfreeError("api", "bad", 422); }) });
-    expect(await savePayoutAccount(who, upi, refused, call as never, key)).toMatchObject({ ok: false, status: 400 });
+    expect(await savePayoutAccount(who, upi, call as never, refused, key)).toMatchObject({ ok: false, status: 400 });
     const blocked = cfStub({ createBeneficiary: vi.fn(async () => { throw new CashfreeError("api", "IP not whitelisted", 403); }) });
-    expect(await savePayoutAccount(who, upi, blocked, call as never, key)).toMatchObject({ ok: false, status: 502 });
+    expect(await savePayoutAccount(who, upi, call as never, blocked, key)).toMatchObject({ ok: false, status: 502 });
     const down = cfStub({ createBeneficiary: vi.fn(async () => { throw new CashfreeError("network", "down"); }) });
-    expect(await savePayoutAccount(who, upi, down, call as never, key)).toMatchObject({ ok: false, status: 502 });
-    expect(await savePayoutAccount(who, upi, cfStub({ hasPayouts: false }), call as never, key)).toMatchObject({ ok: false, status: 503 });
-    expect(await savePayoutAccount(who, upi, null, call as never, key)).toMatchObject({ ok: false, status: 503 });
+    expect(await savePayoutAccount(who, upi, call as never, down, key)).toMatchObject({ ok: false, status: 502 });
+    expect(await savePayoutAccount(who, upi, call as never, cfStub({ hasPayouts: false }), key)).toMatchObject({ ok: false, status: 503 });
+    expect(await savePayoutAccount(who, upi, call as never, null, key)).toMatchObject({ ok: false, status: 503 });
     expect(call).not.toHaveBeenCalled();
   });
 });

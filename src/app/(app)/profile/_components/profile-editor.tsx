@@ -3,16 +3,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, CalendarClock, CircleCheck, Contact, FolderKanban, Globe, Landmark, LoaderCircle, Lightbulb, MessageSquareText, Target, UserRound, UserRoundPen, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, Building2, CalendarClock, CircleCheck, Contact, FolderKanban, Globe, Landmark, LoaderCircle, Lightbulb, MessageSquareText, Rocket, ShieldCheck, Target, TrendingUp, UserRound, UserRoundPen, Users, Handshake, ClipboardList } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Avatar, Badge, Button } from "@/components/atoms";
 import { PageHeader } from "@/components/layout";
 import { Banner, IconTile, ProgressRing, Tabs } from "@/components/molecules";
 import { ProfileSectionNav, VisibilityBar, VisibilityTag } from "@/components/domain";
-import { completion, listedIn, nextStep, TAB_DESC, TAB_VISIBILITY, TABS } from "@/lib/profile/config";
+import { completion, listedIn, nextStep, stepsOf, subcategoryOf, TAB_DESC } from "@/lib/profile/config";
+import { isOrganisation } from "@/lib/profile/subcategories";
 import { sectionBody } from "@/lib/profile/sections";
-import { ROLE_LABEL, type Completion, type FileKind, type ProfileDoc, type ProfileLists, type SectionId } from "@/lib/profile/types";
+import { ROLE_LABEL, type FileKind, type ProfileDoc, type ProfileLists, type SectionId } from "@/lib/profile/types";
 import { TabBody, type TabContext } from "./tab-bodies";
+import { ApiError, v1Request } from "@/lib/api/client";
+import type { ProfileView } from "@/server/modules/profile/profile.schemas";
 
 const TAB_ICON: Record<SectionId, LucideIcon> = {
   basic: UserRound,
@@ -27,26 +30,33 @@ const TAB_ICON: Record<SectionId, LucideIcon> = {
   team: Users,
   info: Landmark,
   contact: Contact,
+  founder: Rocket,
+  collab: Handshake,
+  programmes: ClipboardList,
+  invinfo: TrendingUp,
+  invfocus: Target,
+  poc: ShieldCheck,
 };
 
-interface ApiView {
-  profile: ProfileDoc;
-  completion: Completion;
-}
+type Method = "GET" | "POST" | "PUT" | "DELETE";
 
-async function call(method: string, path: string, body?: unknown, form?: FormData): Promise<{ ok: true; data: ApiView } | { ok: false; status: number; error: string }> {
+/** One /api/v1/profile call; every one answers with the saved profile and its completion. Never throws. */
+async function call(
+  method: Method,
+  path: string,
+  options: { body?: unknown; file?: File } = {},
+): Promise<{ ok: true; data: ProfileView } | { ok: false; status: number; error: string }> {
   try {
-    const res = await fetch(path, {
+    const data = await v1Request<ProfileView>(path, {
       method,
-      credentials: "same-origin",
-      headers: form ? undefined : { "Content-Type": "application/json" },
-      body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
+      body: options.body,
+      ...(options.file ? { query: { name: options.file.name }, raw: { body: options.file } } : {}),
     });
-    const json = await res.json().catch(() => null);
-    if (!res.ok) return { ok: false, status: res.status, error: json?.error ?? (res.status === 429 ? "Too many attempts. Please wait a moment." : "Something went wrong. Please try again.") };
-    return { ok: true, data: json as ApiView };
-  } catch {
-    return { ok: false, status: 0, error: "Network problem. Check your connection and try again." };
+    return { ok: true, data };
+  } catch (e) {
+    if (!(e instanceof ApiError)) return { ok: false, status: 0, error: "Network problem. Check your connection and try again." };
+    const error = e.code === "RATE_LIMITED" ? "Too many attempts. Please wait a moment." : e.code && e.code !== "INTERNAL" ? e.message : "Something went wrong. Please try again.";
+    return { ok: false, status: e.status, error };
   }
 }
 
@@ -59,8 +69,10 @@ function scrollToTop() {
 export function ProfileEditor({ initial, initialTab, displayName, accountEmail }: { initial: ProfileDoc; initialTab: SectionId | null; displayName: string; accountEmail?: string }) {
   const router = useRouter();
   const [doc, setDoc] = useState<ProfileDoc>(initial);
-  const sections = TABS[doc.role];
-  const [tab, setTab] = useState(() => Math.max(0, sections.findIndex((t) => t.id === initialTab)));
+  // the subcategory decides the steps, so they follow the working copy
+  const sections = stepsOf(doc);
+  const [picked, setTab] = useState(() => Math.max(0, stepsOf(initial).findIndex((t) => t.id === initialTab)));
+  const tab = Math.min(picked, sections.length - 1);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -103,12 +115,11 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
     setDaysOff: (daysOff) => edit((d) => ({ ...d, daysOff })),
     uploading,
     uploadError,
+    reload: (next) => setDoc(next),
     upload: async (kind, file) => {
       setUploading(kind);
       setUploadError(null);
-      const form = new FormData();
-      form.append("file", file);
-      const res = await call("POST", `/api/profile/files/${kind}`, undefined, form);
+      const res = await call("POST", `/profile/files/${kind}`, { file });
       setUploading(null);
       if (!res.ok) return setUploadError({ kind, message: res.error });
       // Only files and the publish state come back into the working copy; unsaved text edits stay as typed.
@@ -128,7 +139,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
     if (!dirty) return true;
     setSaving(true);
     setError(null);
-    const res = await call("PUT", `/api/profile/${section.id}`, sectionBody(doc, section.id));
+    const res = await call("PUT", `/profile/${section.id}`, { body: sectionBody(doc, section.id) });
     setSaving(false);
     if (!res.ok) {
       setError(res.error);
@@ -165,7 +176,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
     if (!(await saveCurrent())) return;
     setPublishing(true);
     setError(null);
-    const res = await call(publish ? "POST" : "DELETE", "/api/profile/publish", {});
+    const res = await call(publish ? "POST" : "DELETE", "/profile/publish");
     setPublishing(false);
     if (!res.ok) {
       setError(res.error);
@@ -177,10 +188,13 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
   }
 
   const items = live.per.map((p) => ({ id: p.id, label: p.label, icon: TAB_ICON[p.id], filled: p.filled, total: p.total }));
-  const doneSections = live.per.filter((p) => p.filled === p.total).length;
-  const sectionsLeft = live.per.length - doneSections;
-  const heading = doc.role === "institute" ? doc.fields.instName || displayName : doc.role === "startup" ? doc.fields.startupName || displayName : displayName;
-  const visibility = TAB_VISIBILITY[section.id] ?? "public";
+  // only steps with something required count
+  const needed = live.per.filter((p) => p.total > 0);
+  const doneSections = needed.filter((p) => p.filled === p.total).length;
+  const sectionsLeft = needed.length - doneSections;
+  const organisation = isOrganisation(doc.role, subcategoryOf(doc));
+  const heading = (organisation && (doc.fields.bizName || doc.fields.instName || doc.fields.invName)) || displayName;
+  const visibility = section.visibility;
 
   return (
     <>
@@ -189,7 +203,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
       <div className="space-y-6 pb-8">
         <div className="bg-surface-light ring-primary/10 flex flex-col gap-5 rounded-lg p-5 shadow-sm ring-1 sm:flex-row sm:items-center sm:gap-6">
           <div className="flex min-w-0 flex-1 items-center gap-4">
-            <Avatar alt={heading} src={doc.files.photo?.url} size="xl" />
+            <Avatar alt={heading} src={(organisation ? doc.files.logo : doc.files.photo)?.url} size="xl" />
             <div className="min-w-0 space-y-1">
               <h2 className="text-heading text-text-primary truncate font-bold">{heading}</h2>
               <div className="flex flex-wrap items-center gap-2">
@@ -213,7 +227,7 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
             <div className="min-w-36">
               <p className="text-body text-text-primary font-semibold">Profile completion</p>
               <p className="text-small text-text-secondary">
-                {doneSections} of {live.per.length} sections done
+                {doneSections} of {needed.length} required sections done
               </p>
               {next < 0 ? (
                 <p className="text-small text-success mt-1 flex items-center gap-1.5 font-semibold">
@@ -278,6 +292,11 @@ export function ProfileEditor({ initial, initialTab, displayName, accountEmail }
                   <Banner tone="danger" onDismiss={() => setError(null)}>
                     {error}
                   </Banner>
+                )}
+                {per.total > 0 && (
+                  <p className="text-small text-text-secondary">
+                    <span className="text-danger">*</span> Required to publish
+                  </p>
                 )}
                 <TabBody section={section.id} ctx={ctx} />
                 <p className="text-small text-text-secondary sr-only" aria-live="polite">

@@ -5,6 +5,7 @@ export * from "./checklist-item";
 export * from "./chip";
 export * from "./dropdown";
 export * from "./empty-state";
+export * from "./feedback-dialog";
 export * from "./form-field";
 export * from "./form-section-heading";
 export * from "./icon-tile";

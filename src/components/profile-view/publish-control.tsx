@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/atoms";
+import { ApiError, v1Request } from "@/lib/api/client";
+import type { ProfileView } from "@/server/modules/profile/profile.schemas";
 
 /** Publish or take down the profile from the profile view, the same calls the editor makes. Refuses below 100% (the server checks). */
 export function PublishControl({ published, complete }: { published: boolean; complete: boolean }) {
@@ -14,20 +16,10 @@ export function PublishControl({ published, complete }: { published: boolean; co
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/profile/publish", {
-        method: publish ? "POST" : "DELETE",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (!res.ok) {
-        const j = (await res.json().catch(() => null)) as { error?: string } | null;
-        setError(j?.error ?? "Something went wrong. Please try again.");
-      } else {
-        router.refresh();
-      }
-    } catch {
-      setError("Network problem. Check your connection and try again.");
+      await v1Request<ProfileView>("/profile/publish", { method: publish ? "POST" : "DELETE" });
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof ApiError ? (e.code === "INTERNAL" ? "Something went wrong. Please try again." : e.message) : "Network problem. Check your connection and try again.");
     }
     setBusy(false);
   }

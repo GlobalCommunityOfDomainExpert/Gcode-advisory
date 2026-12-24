@@ -46,7 +46,7 @@ function ChoiceCard({ selected, icon, title, sub, onSelect, disabled = false }: 
 export function EngagementChooser({ value, onChange }: { value: string; onChange: (v: Engagement) => void }) {
   const current = value === "community" ? "community" : value ? "provider" : "";   // a draft saved before the change may still say paid or free
   return (
-    <FormField label="How would you like to participate?" htmlFor="engage" hint="Only service providers can be booked. You can change this any time.">
+    <FormField label="How would you like to participate?" required htmlFor="engage" hint="Only service providers can be booked. You can change this any time.">
       <div id="engage" role="radiogroup" aria-label="Participation" className="grid gap-3 sm:grid-cols-2">
         {ENGAGE_OPTS.map((o) => (
           <ChoiceCard
@@ -67,7 +67,7 @@ function WeeklyGrid({ service, index, onDay, onCopy }: { service: Service; index
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Label>Weekly availability</Label>
+        <Label required>Weekly availability</Label>
         <span className="text-small text-text-secondary">≈ {slotsPerWeek(service)} bookable slots per week</span>
       </div>
       <div className="border-border-light bg-surface-light divide-border-light divide-y rounded-md border">
@@ -174,7 +174,7 @@ function ServiceCard({ service, index, open, paymentsEnabled, onToggle, onRemove
       </div>
       {open && (
         <div className="border-border-light mt-5 space-y-6 border-t pt-5">
-          <FormField label="Service offered" htmlFor={id("type")}>
+          <FormField label="Service offered" required htmlFor={id("type")}>
             <SearchSelect id={id("type")} value={service.type} options={SERVICE_TYPES} placeholder="Choose what you offer" onChange={(v) => onChange({ type: v })} />
           </FormField>
           <FormField label="Your contribution" htmlFor={id("contribution")} hint="What people will get from a session with you.">
@@ -207,6 +207,7 @@ function ServiceCard({ service, index, open, paymentsEnabled, onToggle, onRemove
           {paymentsEnabled || isPaid(service) ? (
             <FormField
               label="Rate per session (₹)"
+              required
               htmlFor={id("rate")}
               hint={paymentsEnabled ? "Enter 0 for a free session. GCODE keeps 15% of paid sessions." : "Paid sessions are paused for now. Enter 0 to offer this one for free."}
             >

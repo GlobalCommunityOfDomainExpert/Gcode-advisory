@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { ords } from "@/lib/server/ords";
 import { getSession } from "@/lib/server/session";
-import type { JoinInfo } from "@/lib/booking/types";
+import { CALL_SLUG, type JoinInfo } from "@/server/modules/meeting/meeting.schemas";
+import { meetingService } from "@/server/modules/meeting/meeting.service";
 import { LocalRoom } from "../_components/local-room";
 
 export const metadata: Metadata = { title: "In call" };
@@ -15,11 +15,11 @@ export default async function LocalRoomPage({ params }: { params: Promise<{ slug
   const session = await getSession();
   if (!session) redirect("/sign-in");
   const slug = (await params).slug.toLowerCase();
-  if (!/^[a-z0-9-]{8,20}$/.test(slug)) notFound();
+  if (!CALL_SLUG.test(slug)) notFound();
 
-  const res = await ords<JoinInfo>(`/bookings/call/${slug}`, { token: session.token });
-  if (!res.ok) notFound();
-  if (res.data.state !== "OPEN" || res.data.provider !== "LOCAL") redirect(`/call/${slug}`);
+  const info: JoinInfo | null = await meetingService.info(slug, session.userId).catch(() => null);
+  if (!info) notFound();
+  if (info.state !== "OPEN" || info.provider !== "LOCAL") redirect(`/call/${slug}`);
 
-  return <LocalRoom title={res.data.serviceTitle} who={res.data.otherName} name={session.fullName || "You"} leaveHref="/bookings" endAt={res.data.endAt} slug={res.data.slug} bookingId={res.data.bookingId} />;
+  return <LocalRoom title={info.serviceTitle} who={info.otherName} name={session.fullName || "You"} leaveHref="/bookings" endAt={info.endAt} slug={info.slug} bookingId={info.bookingId} />;
 }

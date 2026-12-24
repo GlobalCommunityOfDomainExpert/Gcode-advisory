@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/atoms";
 import { Banner, Modal } from "@/components/molecules";
 import { SettingGroup, ValueLine } from "@/components/domain";
+import { ApiError, v1Request } from "@/lib/api/client";
+import type { DeactivateResult } from "@/server/modules/profile/profile.schemas";
 
 /**
  * Pause the account, and bring it back. Nothing is deleted: the profile is hidden, nobody can book it, and sessions that are
@@ -21,14 +23,18 @@ export function DangerZone({ deactivated: initial }: { deactivated: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/account/deactivate", { method, credentials: "same-origin" });
-      const json = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(json?.error ?? "Something went wrong. Please try again.");
-      setDeactivated(json.deactivated === true);
+      const res = await v1Request<DeactivateResult>("/account/deactivate", { method });
+      setDeactivated(res.deactivated === true);
       setConfirm(false);
       router.refresh(); // the profile pages read the new state
     } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : "Network problem. Check your connection and try again.");
+      setError(
+        e instanceof ApiError
+          ? e.code === "INTERNAL"
+            ? "Something went wrong. Please try again."
+            : e.message
+          : "Network problem. Check your connection and try again.",
+      );
     } finally {
       setBusy(false);
     }

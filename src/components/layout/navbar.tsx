@@ -11,12 +11,16 @@ import { Wordmark } from "./wordmark";
 export interface NavLink {
   label: string;
   href: string;
+  /** Another GCODE app on this domain (e.g. "/events"): a plain link, since <Link> would put /advisory in front. */
+  site?: boolean;
+  /** Shown on the right, beside the bell, instead of beside the logo. */
+  end?: boolean;
 }
 
 export interface NavbarProps {
   /** Defaults to the wordmark. */
   logo?: ReactNode;
-  /** Right-aligned links shown from `md` up (e.g. "Find an expert"). */
+  /** Links beside the logo, as on GCODE Events, shown from `md` up (e.g. "Find an expert"). */
   links?: NavLink[];
   /** Notification bell (see `NotifMenu`). */
   notifications?: ReactNode;
@@ -49,7 +53,11 @@ export interface NavbarProps {
 const HEADER_HEIGHT_REM = 5; // h-20
 
 /** True once the scroll container (or window) has scrolled past `threshold`. Only listens when `enabled`. */
-function useScrolledPast(containerId: string, threshold: number, enabled: boolean) {
+function useScrolledPast(
+  containerId: string,
+  threshold: number,
+  enabled: boolean,
+) {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -86,6 +94,30 @@ export function Navbar({
   const scrolled = useScrolledPast(scrollContainerId, 8, transparent);
   const solid = !transparent || scrolled || mobileOpen;
 
+  const renderLinks = (list: NavLink[], label: string) =>
+    list.length > 0 && (
+      <nav aria-label={label} className="mr-2 hidden items-center gap-6 md:flex">
+        {list.map((link) => {
+          // another GCODE app is never "this page"
+          const active = !link.site && (pathname === link.href || (pathname ?? "").startsWith(`${link.href}/`));
+          const className = `${focusRingOnNavy} text-body rounded-sm font-medium transition-colors ${
+            active
+              ? "after:bg-secondary relative text-white after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full"
+              : "text-white/70 hover:text-white"
+          }`;
+          return link.site ? (
+            <a key={link.label} href={link.href} className={className}>
+              {link.label}
+            </a>
+          ) : (
+            <Link key={link.label} href={link.href} aria-current={active ? "page" : undefined} className={className}>
+              {link.label}
+            </Link>
+          );
+        })}
+      </nav>
+    );
+
   return (
     <header
       className={`z-30 transition-colors duration-300 ${
@@ -98,33 +130,25 @@ export function Navbar({
             <button
               type="button"
               onClick={sidebarToggle.onToggle}
-              aria-label={sidebarToggle.open ? "Collapse sidebar" : "Expand sidebar"}
+              aria-label={
+                sidebarToggle.open ? "Collapse sidebar" : "Expand sidebar"
+              }
               aria-expanded={sidebarToggle.open}
               className={`${focusRingOnNavy} -mr-4 hidden rounded-sm p-2 text-white/80 transition-colors hover:text-white lg:block`}
             >
-              <Icon icon={sidebarToggle.open ? PanelLeftClose : PanelLeftOpen} size="md" />
+              <Icon
+                icon={sidebarToggle.open ? PanelLeftClose : PanelLeftOpen}
+                size="md"
+              />
             </button>
           )}
           {logo}
+          {!guest && renderLinks(links.filter((link) => !link.end), "Primary")}
         </div>
 
         {!guest && (
           <div className="flex items-center gap-1 sm:gap-3">
-            {links.map((link) => {
-              const active = pathname === link.href || (pathname ?? "").startsWith(`${link.href}/`);
-              return (
-                <Link
-                  key={link.label}
-                  href={link.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`${focusRingOnNavy} text-body hidden rounded-sm px-2 py-1 font-medium transition-colors md:inline-block ${
-                    active ? "text-white" : "text-white/70 hover:text-white"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
+            {renderLinks(links.filter((link) => link.end), "Shortcuts")}
             {notifications}
             {accountMenu ?? (
               <>

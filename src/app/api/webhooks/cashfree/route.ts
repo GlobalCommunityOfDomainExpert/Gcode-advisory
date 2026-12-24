@@ -1,4 +1,4 @@
-import { cashfreeConfig, verifyWebhookSignature } from "@/lib/server/cashfree";
+import { cashfreeConfig, verifyWebhookSignature } from "@globalcommunityofdomainexpert/cashfree";
 import { handleWebhook } from "@/lib/server/payments";
 
 /**

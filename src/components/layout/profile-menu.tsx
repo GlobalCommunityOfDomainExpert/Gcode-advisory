@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ChevronDown, Gift, LogOut, Settings, User } from "lucide-react";
+import { ChevronDown, Gift, LogOut, MessageSquarePlus, Settings, User } from "lucide-react";
 import { Avatar, Icon } from "@/components/atoms";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { cn } from "@/lib/cn";
@@ -22,6 +22,8 @@ export interface ProfileMenuProps {
   onViewProfile?: () => void;
   onSettings?: () => void;
   onRefer?: () => void;
+  /** Opens the feedback dialog; the "Send feedback" item only shows when given. */
+  onFeedback?: () => void;
   onLogout?: () => void;
   /** Render the menu open on first paint. */
   defaultOpen?: boolean;
@@ -39,6 +41,7 @@ export function ProfileMenu({
   onViewProfile,
   onSettings,
   onRefer,
+  onFeedback,
   onLogout,
   defaultOpen = false,
 }: ProfileMenuProps) {
@@ -97,6 +100,7 @@ export function ProfileMenu({
             {item(User, "View profile", onViewProfile)}
             {item(Settings, "Account settings", onSettings)}
             {item(Gift, "Refer a friend", onRefer)}
+            {onFeedback && item(MessageSquarePlus, "Send feedback", onFeedback)}
           </div>
           <div className="border-border-light border-t py-1">
             <button

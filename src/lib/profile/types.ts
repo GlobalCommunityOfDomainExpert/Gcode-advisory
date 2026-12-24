@@ -1,20 +1,29 @@
+import type { StepId } from "./rules";
+
 /** The four stakeholder profiles. Everything below is shared by the browser, the BFF routes and the mock backend. */
 
-export type ProfileRole = "expert" | "intern" | "startup" | "institute";
+export type ProfileRole = "expert" | "intern" | "startup" | "institute" | "investor";
 
 /** `GCODE_ROLES.ROLE_NAME` (what the session carries) → profile role. */
 export const ROLE_BY_NAME: Record<string, ProfileRole> = {
   EXPERT: "expert",
   FRESHER: "intern",
+  // gcode.in renames STARTUP to BUSINESS (same role id); tokens issued before the rename still say STARTUP
+  BUSINESS: "startup",
   STARTUP: "startup",
   INSTITUTION: "institute",
+  INVESTOR: "investor",
 };
+
+/** Admins may look at the directory and profile pages: no profile, booking or payouts. */
+export const isBrowseOnly = (roleName: string) => roleName === "ADMIN";
 
 export const ROLE_LABEL: Record<ProfileRole, string> = {
   expert: "Domain Expert",
   intern: "Fresher / Intern",
-  startup: "Startup / MSME",
+  startup: "Business",
   institute: "Institution",
+  investor: "Investor",
 };
 
 export type Engagement = "provider" | "community";
@@ -71,7 +80,7 @@ export interface DayOff {
   to: string;
 }
 
-export type FileKind = "photo" | "banner" | "logo" | "deck";
+export type FileKind = "photo" | "banner" | "logo" | "deck" | "resume" | "brochure" | "proof" | "credential";
 export interface FileRef {
   name: string;
   url: string;
@@ -84,6 +93,12 @@ export interface ProfileLists {
   education: EducationItem[];
   projects: ProjectItem[];
   contacts: ContactItem[];
+  expServes: string[];
+  lookingFor: string[];
+  bizCollab: string[];
+  invInd: string[];
+  invStage: string[];
+  invPref: string[];
 }
 
 export interface ProfileDoc {
@@ -96,25 +111,17 @@ export interface ProfileDoc {
   published: boolean;
   /** The public address /experts/<publicSlug>. Present while an expert's profile is published. */
   publicSlug?: string;
+  /** An organisation's "Verified" badge: "" (not asked), PENDING, VERIFIED or REJECTED. */
+  verification: string;
+  /** The work email an ownership transfer is waiting on, or "". */
+  transferTo: string;
   /** Does this expert have a payout account? Earnings wait until they add one; paid services stay bookable. */
   payoutSet: boolean;
   /** false while only free sessions can be booked: the editor hides prices and the paid option. */
   paymentsEnabled: boolean;
 }
 
-export type SectionId =
-  | "basic"
-  | "expertise"
-  | "journey"
-  | "about"
-  | "services"
-  | "profile"
-  | "projects"
-  | "pitch"
-  | "company"
-  | "team"
-  | "info"
-  | "contact";
+export type SectionId = StepId;
 
 export interface SectionProgress {
   id: SectionId;

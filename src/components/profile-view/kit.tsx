@@ -162,20 +162,19 @@ export interface ServiceItem {
   when?: string;
   /** Visitor view: "Next: Sat, 10 Oct · 9:00 am". */
   next?: string | null;
-  href: string;
+  /** Leave out for a read-only row: no link and no button. */
+  href?: string;
   cta: "Book" | "Edit" | "Sign in" | "Continue";
 }
+
+const SERVICE_ROW = "bg-surface-light ring-primary/15 flex w-full flex-wrap items-start gap-x-4 gap-y-3 rounded-md p-5 text-left shadow-xs ring-1";
 
 /** Each service is one big link: hover lifts it and nudges the arrow, so it clearly reads as clickable. */
 export const ServiceList = ({ items }: { items: ServiceItem[] }) => (
   <ul className="space-y-3">
-    {items.map((s) => (
-      <li key={s.key}>
-        <Link
-          href={s.href}
-          aria-label={`${s.cta} ${s.name}`}
-          className="group bg-surface-light hover:ring-primary/40 ring-primary/15 focus-visible:ring-primary flex w-full flex-wrap items-start gap-x-4 gap-y-3 rounded-md p-5 text-left shadow-xs ring-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:outline-none"
-        >
+    {items.map((s) => {
+      const body = (
+        <>
           <span className="bg-primary-light text-primary group-hover:bg-primary grid size-11 shrink-0 place-items-center rounded-sm transition-colors group-hover:text-white">
             <Video className="size-5" aria-hidden="true" />
           </span>
@@ -198,14 +197,31 @@ export const ServiceList = ({ items }: { items: ServiceItem[] }) => (
           </span>
           <span className="flex shrink-0 flex-col items-end gap-2.5">
             <span className={`text-large font-extrabold tracking-tight ${s.free ? "text-success" : "text-text-primary"}`}>{s.price}</span>
-            <span className="bg-primary group-hover:bg-primary-hover text-small inline-flex items-center gap-1.5 rounded-sm px-4 py-2 font-bold text-white transition-colors">
-              {s.cta}
-              {s.cta === "Edit" ? <Pencil className="size-3.5" aria-hidden="true" /> : <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />}
-            </span>
+            {s.href && (
+              <span className="bg-primary group-hover:bg-primary-hover text-small inline-flex items-center gap-1.5 rounded-sm px-4 py-2 font-bold text-white transition-colors">
+                {s.cta}
+                {s.cta === "Edit" ? <Pencil className="size-3.5" aria-hidden="true" /> : <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />}
+              </span>
+            )}
           </span>
-        </Link>
-      </li>
-    ))}
+        </>
+      );
+      return (
+        <li key={s.key}>
+          {s.href ? (
+            <Link
+              href={s.href}
+              aria-label={`${s.cta} ${s.name}`}
+              className={`group hover:ring-primary/40 focus-visible:ring-primary transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:outline-none ${SERVICE_ROW}`}
+            >
+              {body}
+            </Link>
+          ) : (
+            <div className={SERVICE_ROW}>{body}</div>
+          )}
+        </li>
+      );
+    })}
   </ul>
 );
 

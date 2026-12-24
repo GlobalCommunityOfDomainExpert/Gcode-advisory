@@ -1,15 +1,8 @@
 import { isEmail } from "@/lib/auth/validators";
-import { sectionsFor, emptyProfile } from "./config";
-import {
-  BUFFERS,
-  DOMAINS,
-  DURATIONS,
-  FUNDING_STATUS,
-  INSTITUTE_TYPES,
-  SERVICE_TYPES,
-  STARTUP_STAGES,
-  TIME_OPTS,
-} from "./options";
+import { emptyProfile, stepsOf, subcategoryOf } from "./config";
+import { fieldsFor, PICK_LISTS, type FieldDef } from "./fields";
+import { BUFFERS, DURATIONS, SERVICE_TYPES, TIME_OPTS } from "./options";
+import { isSubcategoryOf } from "./subcategories";
 import {
   DAY_KEYS,
   type ContactItem,
@@ -140,110 +133,82 @@ function parseDaysOff(value: unknown): DayOff[] | null {
   return out;
 }
 
-/** Collects `fields` from `spec` ({ key: parser }). Missing keys are left out of the patch, not blanked. */
-function pickFields(body: Obj, spec: Record<string, (v: unknown) => string | null>, labels: Record<string, string>): { fields: Record<string, string> } | string {
-  const fields: Record<string, string> = {};
-  for (const [key, parse] of Object.entries(spec)) {
-    if (!(key in body)) continue;
-    const value = parse(body[key]);
-    if (value === null) return `${labels[key] ?? key} is not valid.`;
-    fields[key] = value;
+/** One scalar value against its field definition; null = not valid. */
+function scalar(def: FieldDef, value: unknown): string | null {
+  const max = def.max ?? 150;
+  switch (def.kind) {
+    case "url": {
+      const u = url(value);
+      return u && def.key === "linkedin" && !/(^|\.)linkedin\.com$/i.test(new URL(u).hostname) ? null : u;
+    }
+    case "number": {
+      const t = typeof value === "number" ? String(value) : text(value, max);
+      return t === "" || (t !== null && /^\d+$/.test(t)) ? t : null;
+    }
+    case "email": {
+      const e = text(value, max)?.toLowerCase();
+      return e === undefined || (e !== "" && !isEmail(e)) ? null : e;
+    }
+    case "tel": {
+      const p = text(value, max);
+      return p === null || (p !== "" && !/^[+\d][\d\s()-]{5,19}$/.test(p)) ? null : p;
+    }
+    case "select":
+      return oneOf(value, [...(def.options ?? [])]);
+    case "check":
+      return oneOf(value, ["yes"]);
+    default:
+      return text(value, max, def.kind === "area");
   }
-  return { fields };
 }
 
-const short = (max: number) => (v: unknown) => text(v, max);
-const long = (max: number) => (v: unknown) => text(v, max, true);
+/** The field table's keys on this step, taken from the body. Missing keys are left out of the patch, not blanked. */
+function parseFields(defs: FieldDef[], body: Obj): { fields: Record<string, string>; lists: Partial<ProfileLists> } | string {
+  const fields: Record<string, string> = {};
+  const lists: Record<string, string[]> = {};
+  for (const def of defs) {
+    if (def.kind === "file" || !(def.key in body)) continue;
+    if (def.kind === "chips") {
+      const picked =
+        def.key === "skills" ? stringList(body[def.key], 30, 40) : stringList(body[def.key], 30, 60, [...(def.options ?? [])]);
+      if (!picked) return def.key === "skills" ? "Skills must be short text, up to 30 of them." : `${def.label}: choose from the list.`;
+      lists[def.key] = picked;
+      continue;
+    }
+    const value = scalar(def, body[def.key]);
+    if (value === null) return `${def.label} is not valid.`;
+    if (value === "" && def.key === "fullName") return "Full name can’t be empty.";
+    fields[def.key] = value;
+  }
+  return { fields, lists: lists as Partial<ProfileLists> };
+}
 
-export function parseSection(role: ProfileRole, section: SectionId, body: unknown): ParseResult {
-  if (!sectionsFor(role).includes(section)) return bad("That section isn’t part of your profile.");
+export function parseSection(role: ProfileRole, subcategory: string, section: SectionId, body: unknown): ParseResult {
   if (!isObj(body)) return bad("Invalid request.");
-
-  const fieldsOnly = (spec: Record<string, (v: unknown) => string | null>, labels: Record<string, string>, required: string[] = []): ParseResult => {
-    const r = pickFields(body, spec, labels);
-    if (typeof r === "string") return bad(r);
-    for (const k of required) if (k in r.fields && r.fields[k] === "") return bad(`${labels[k] ?? k} can’t be empty.`);
-    return { ok: true, patch: { fields: r.fields } };
-  };
+  // Basic info may change the subcategory, which decides which fields and steps follow.
+  const picked = section === "basic" && "subcategory" in body ? oneOfSubcategory(role, body.subcategory) : subcategory;
+  if (picked === null) return bad("Choose a subcategory from the list.");
+  if (!stepsOf({ ...emptyProfile(role, ""), fields: { subcategory: picked } }).some((s) => s.id === section)) return bad("That section isn’t part of your profile.");
 
   switch (section) {
-    case "basic":
-      return fieldsOnly(
-        role === "startup" ? { fullName: (v) => short(100)(v) } : { fullName: short(100), location: short(120) },
-        { fullName: "Full name", location: "Location" },
-        ["fullName"],
-      );
-    case "expertise": {
-      const r = pickFields(body, { engagement: (v) => participation(v), currentTitle: short(120) }, { engagement: "Participation", currentTitle: "Current title" });
-      if (typeof r === "string") return bad(r);
-      const lists: Partial<ProfileLists> = {};
-      if ("domains" in body) {
-        const d = stringList(body.domains, 10, 60, DOMAINS);
-        if (!d) return bad("Choose domains from the list.");
-        lists.domains = d;
+    default: {
+      const parsed = parseFields(fieldsFor(role, picked, section), body);
+      if (typeof parsed === "string") return bad(parsed);
+      if (section === "basic") {
+        if ("subcategory" in body) parsed.fields.subcategory = picked;
+        if ("subcategoryOther" in body) {
+          const other = text(body.subcategoryOther, 100);
+          if (other === null) return bad("Please keep that shorter.");
+          parsed.fields.subcategoryOther = other;
+        }
       }
-      if ("skills" in body) {
-        const s = stringList(body.skills, 30, 40);
-        if (!s) return bad("Skills must be short text, up to 30 of them.");
-        lists.skills = s;
+      if (section === "expertise" && "engagement" in body) {
+        const e = participation(body.engagement);
+        if (e === null) return bad("Participation is not valid.");
+        parsed.fields.engagement = e;
       }
-      return { ok: true, patch: { fields: r.fields, lists } };
+      return { ok: true, patch: parsed };
     }
-    case "profile": {
-      const r = pickFields(body, { currentTitle: short(120), bio: long(600), pitch: long(300) }, { currentTitle: "Current title", bio: "Bio", pitch: "Elevator pitch" });
-      if (typeof r === "string") return bad(r);
-      const lists: Partial<ProfileLists> = {};
-      if ("skills" in body) {
-        const s = stringList(body.skills, 30, 40);
-        if (!s) return bad("Skills must be short text, up to 30 of them.");
-        lists.skills = s;
-      }
-      return { ok: true, patch: { fields: r.fields, lists } };
-    }
-    case "about":
-      return fieldsOnly({ bio: long(600), pitch: long(300) }, { bio: "Bio", pitch: "Elevator pitch" });
-    case "pitch":
-      return fieldsOnly({ pitch: long(300) }, { pitch: "Elevator pitch" });
-    case "company":
-      return fieldsOnly(
-        {
-          startupName: short(150),
-          stage: (v) => oneOf(v, STARTUP_STAGES),
-          funding: (v) => oneOf(v, FUNDING_STATUS),
-          teamSize: (v) => {
-            const t = typeof v === "number" ? String(v) : text(v, 6);
-            return t === "" || (t !== null && /^[1-9]\d{0,5}$/.test(t)) ? t : null;
-          },
-          industry: (v) => oneOf(v, DOMAINS),
-          location: short(120),
-          linkedin: (v) => {
-            const u = url(v);
-            return u === null || (u !== "" && !/(^|\.)linkedin\.com$/i.test(new URL(u).hostname)) ? null : u;
-          },
-          domain: url,
-        },
-        { startupName: "Startup name", stage: "Startup stage", funding: "Funding status", teamSize: "Team size", industry: "Industry", location: "Location", linkedin: "LinkedIn page (a linkedin.com address)", domain: "Public domain" },
-      );
-    case "info":
-      return fieldsOnly(
-        { instName: short(150), instType: (v) => oneOf(v, INSTITUTE_TYPES), website: url, about: long(800) },
-        { instName: "Institute name", instType: "Type of institute", website: "Official website", about: "About the institute" },
-      );
-    case "contact":
-      return fieldsOnly(
-        {
-          cName: short(100),
-          cEmail: (v) => {
-            const e = text(v, 254);
-            return e === null || (e !== "" && !isEmail(e.toLowerCase())) ? null : (e ?? "").toLowerCase();
-          },
-          cPhone: (v) => {
-            const p = text(v, 20);
-            return p === null || (p !== "" && !/^[+\d][\d\s()-]{5,19}$/.test(p)) ? null : p;
-          },
-        },
-        { cName: "Contact name", cEmail: "Contact email", cPhone: "Contact phone" },
-      );
     case "journey": {
       const lists: Partial<ProfileLists> = {};
       if ("career" in body) {
@@ -328,6 +293,8 @@ export function parseSection(role: ProfileRole, section: SectionId, body: unknow
   }
 }
 
+const oneOfSubcategory = (role: ProfileRole, value: unknown) => (value === "" ? "" : typeof value === "string" && isSubcategoryOf(role, value) ? value : null);
+
 export function applyPatch(doc: ProfileDoc, patch: SectionPatch): ProfileDoc {
   return {
     ...doc,
@@ -339,10 +306,11 @@ export function applyPatch(doc: ProfileDoc, patch: SectionPatch): ProfileDoc {
 }
 
 const FILE_KINDS_BY_ROLE: Record<ProfileRole, FileKind[]> = {
-  expert: ["photo"],
-  intern: ["photo"],
-  startup: ["photo", "deck"],
-  institute: ["photo", "banner", "logo"],
+  expert: ["photo", "credential"],
+  intern: ["photo", "resume"],
+  startup: ["photo", "logo", "deck", "proof"],
+  institute: ["photo", "logo", "banner", "brochure", "proof"],
+  investor: ["photo", "logo", "proof"],
 };
 export const fileKindsFor = (role: ProfileRole) => FILE_KINDS_BY_ROLE[role];
 
@@ -360,8 +328,7 @@ export function normalizeDoc(raw: unknown, role: ProfileRole, fallbackName: stri
   const lists = { ...base.lists };
   if (isObj(raw.lists)) {
     const l = raw.lists;
-    lists.domains = stringList(l.domains, 10, 60) ?? [];
-    lists.skills = stringList(l.skills, 30, 40) ?? [];
+    for (const key of PICK_LISTS) lists[key] = stringList(l[key], 30, 60) ?? [];
     // Every row gets every key, in this order, defaulting to "": a backend that stores NULL for a blank cell (Oracle
     // does) would otherwise drop the key, and the "first value" completion check would read the wrong column.
     const ROW_KEYS = { career: ["title", "org", "period", "desc"], education: ["institution", "degree", "period"], projects: ["title", "desc", "link"], contacts: ["name", "role", "email", "phone"] } as const;
@@ -393,6 +360,8 @@ export function normalizeDoc(raw: unknown, role: ProfileRole, fallbackName: stri
     daysOff: parseDaysOff(raw.daysOff) ?? [],
     files,
     published: raw.published === true,
+    verification: typeof raw.verification === "string" ? raw.verification : "",
+    transferTo: typeof raw.transferTo === "string" ? raw.transferTo : "",
     publicSlug: typeof raw.publicSlug === "string" && /^[a-z0-9-]{1,60}$/.test(raw.publicSlug) ? raw.publicSlug : undefined,
     payoutSet: raw.payoutSet === true,
     paymentsEnabled: raw.paymentsEnabled === true,
@@ -402,31 +371,22 @@ export function normalizeDoc(raw: unknown, role: ProfileRole, fallbackName: stri
 /** What the browser sends when it saves a tab: just that tab's keys, taken from the working copy. */
 export function sectionBody(doc: ProfileDoc, section: SectionId): Record<string, unknown> {
   const f = doc.fields;
-  const pick = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, f[k] ?? ""]));
   switch (section) {
-    case "basic":
-      return doc.role === "startup" ? pick("fullName") : pick("fullName", "location");
-    case "expertise":
-      return { ...pick("engagement", "currentTitle"), domains: doc.lists.domains, skills: doc.lists.skills };
     case "journey":
       return { career: doc.lists.career, education: doc.lists.education };
-    case "about":
-      return pick("bio", "pitch");
-    case "services":
-      return { engagement: f.engagement ?? "", services: doc.services, daysOff: doc.daysOff };
-    case "profile":
-      return { ...pick("currentTitle", "bio", "pitch"), skills: doc.lists.skills };
     case "projects":
       return { projects: doc.lists.projects };
-    case "pitch":
-      return pick("pitch");
-    case "company":
-      return pick("startupName", "stage", "funding", "teamSize", "industry", "location", "linkedin", "domain");
     case "team":
       return { contacts: doc.lists.contacts };
-    case "info":
-      return pick("instName", "instType", "website", "about");
-    case "contact":
-      return pick("cName", "cEmail", "cPhone");
+    case "services":
+      return { engagement: f.engagement ?? "", services: doc.services, daysOff: doc.daysOff };
   }
+  const body: Record<string, unknown> = {};
+  for (const def of fieldsFor(doc.role, subcategoryOf(doc), section)) {
+    if (def.kind === "file") continue;
+    body[def.key] = def.kind === "chips" ? doc.lists[def.key as (typeof PICK_LISTS)[number]] : (f[def.key] ?? "");
+  }
+  if (section === "basic") Object.assign(body, { subcategory: f.subcategory ?? "", subcategoryOther: f.subcategoryOther ?? "" });
+  if (section === "expertise") body.engagement = f.engagement ?? "";
+  return body;
 }

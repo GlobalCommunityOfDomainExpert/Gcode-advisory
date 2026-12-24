@@ -1,16 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Zoho } from "./zoho";
+import type { VideoSdk } from "./videosdk";
+import type { MeetingRepository } from "../../server/modules/meeting/meeting.repository";
 
-const ords = vi.fn();
-vi.mock("./ords", () => ({ ords: (...a: unknown[]) => ords(...a) }));
-vi.mock("./zoho", async (orig) => ({ ...(await orig<typeof import("./zoho")>()), zoho: () => null }));
+// The repository is passed in each test; this keeps the real one (and the database) out of the import graph.
+vi.mock("../../server/modules/meeting/meeting.repository", () => ({ meetingRepository: {} }));
+vi.mock("./videosdk", async (orig) => ({ ...(await orig<typeof import("./videosdk")>()), videoSdk: () => null }));
 
 import { pendingAttendance, syncAttendance } from "./attendance";
 
-const client = (rows: unknown[]) => ({ getParticipants: vi.fn(async () => rows) }) as unknown as Zoho;
+const client = (rows: unknown[]) => ({ getParticipants: vi.fn(async () => rows) }) as unknown as VideoSdk;
+
+const fakeRepo = () => {
+  const repo = {
+    reportAttendance: vi.fn(async () => undefined),
+    pendingAttendance: vi.fn(async () => [{ bookingId: 1, room: "a" }]),
+  };
+  return repo as typeof repo & MeetingRepository;
+};
+
+let repo: ReturnType<typeof fakeRepo>;
 
 beforeEach(() => {
-  ords.mockReset();
+  repo = fakeRepo();
   process.env.MEETING_SERVER_KEY = "key-1";
 });
 afterEach(() => {
@@ -19,42 +30,40 @@ afterEach(() => {
 
 describe("syncAttendance", () => {
   it("reports both roles with the server key", async () => {
-    ords.mockResolvedValue({ ok: true, data: { ok: true } });
-    const rows = [{ role: "presenter", joinTime: 1000, leaveTime: 301000, duration: 300000 }];
-    expect(await syncAttendance(7, "mk-1", "tok", client(rows))).toBe(true);
-    const [path, opts] = ords.mock.calls[0];
-    expect(path).toBe("/bookings/7/attendance");
-    expect(opts.headers).toEqual({ "X-Server-Key": "key-1" });
-    expect(opts.body.expert.seconds).toBe(300);
-    expect(opts.body.requester).toEqual({ seconds: 0, firstAt: null, lastAt: null });
+    const rows = [{ role: "host", joinTime: 1000, leaveTime: 301000, duration: 300000 }];
+    expect(await syncAttendance(7, "mk-1", client(rows), repo)).toBe(true);
+    const [id, summary, key] = repo.reportAttendance.mock.calls[0] as unknown as [number, { expert: { seconds: number }; requester: unknown }, string];
+    expect(id).toBe(7);
+    expect(key).toBe("key-1");
+    expect(summary.expert.seconds).toBe(300);
+    expect(summary.requester).toEqual({ seconds: 0, firstAt: null, lastAt: null });
   });
 
   it("does nothing without a client or a key, and survives a vendor failure", async () => {
-    expect(await syncAttendance(7, "mk-1", "tok", null)).toBe(false);
+    expect(await syncAttendance(7, "mk-1", null, repo)).toBe(false);
     delete process.env.MEETING_SERVER_KEY;
-    expect(await syncAttendance(7, "mk-1", "tok", client([]))).toBe(false);
+    expect(await syncAttendance(7, "mk-1", client([]), repo)).toBe(false);
     process.env.MEETING_SERVER_KEY = "key-1";
-    const broken = { getParticipants: vi.fn(async () => { throw new Error("down"); }) } as unknown as Zoho;
-    expect(await syncAttendance(7, "mk-1", "tok", broken)).toBe(false);
-    expect(ords).not.toHaveBeenCalled();
+    const broken = { getParticipants: vi.fn(async () => { throw new Error("down"); }) } as unknown as VideoSdk;
+    expect(await syncAttendance(7, "mk-1", broken, repo)).toBe(false);
+    expect(repo.reportAttendance).not.toHaveBeenCalled();
   });
 
   it("is false when the database refuses", async () => {
-    ords.mockResolvedValue({ ok: false, status: 403, message: "Not allowed" });
-    expect(await syncAttendance(7, "mk-1", "tok", client([]))).toBe(false);
+    repo.reportAttendance.mockRejectedValue(new Error("Not allowed"));
+    expect(await syncAttendance(7, "mk-1", client([]), repo)).toBe(false);
   });
 });
 
 describe("pendingAttendance", () => {
   it("asks the database with the server key", async () => {
-    ords.mockResolvedValue({ ok: true, data: [{ bookingId: 1, room: "a" }] });
-    expect(await pendingAttendance()).toEqual([{ bookingId: 1, room: "a" }]);
-    expect(ords.mock.calls[0][1].headers).toEqual({ "X-Server-Key": "key-1" });
+    expect(await pendingAttendance(repo)).toEqual([{ bookingId: 1, room: "a" }]);
+    expect(repo.pendingAttendance).toHaveBeenCalledWith("key-1");
   });
-  it("is null without a key or when the backend fails", async () => {
-    ords.mockResolvedValue({ ok: false, status: 502, message: "x" });
-    expect(await pendingAttendance()).toBeNull();
+  it("is null without a key or when the database fails", async () => {
+    repo.pendingAttendance.mockRejectedValue(new Error("x"));
+    expect(await pendingAttendance(repo)).toBeNull();
     delete process.env.MEETING_SERVER_KEY;
-    expect(await pendingAttendance()).toBeNull();
+    expect(await pendingAttendance(repo)).toBeNull();
   });
 });

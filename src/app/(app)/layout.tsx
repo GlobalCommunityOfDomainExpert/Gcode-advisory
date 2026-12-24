@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/server/session";
 import { loadProfile } from "@/lib/server/profile";
 import { ROLE_BY_NAME, ROLE_LABEL } from "@/lib/profile/types";
+import { canPost } from "@/server/modules/opportunities/opportunities.schemas";
 import { AppFrame } from "./_components/app-frame";
 
 /** Every signed-in page: the authed shell plus the non-blocking "finish your profile" nudge. */
@@ -14,7 +15,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!role) redirect("/sign-up");
 
   const loaded = await loadProfile({ session, role });
-  const photo = loaded?.profile.files.photo?.url;
+  const photo = (loaded?.profile.files.photo ?? loaded?.profile.files.logo)?.url;
 
   return (
     <AppFrame
@@ -22,6 +23,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       email={session.email}
       completion={loaded?.completion.pct}
       isExpert={role === "expert"}
+      canPost={canPost(session.roleName)}
     >
       {children}
     </AppFrame>

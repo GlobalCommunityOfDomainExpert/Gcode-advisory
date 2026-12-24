@@ -1,4 +1,4 @@
-/** What the bell gets from GET /api/notifications (db/F1-03 GCODE_NOTIFY_API.list_json). */
+/** What the bell gets from GET /api/v1/notifications (db/F1-03 GCODE_NOTIFY_API.list_json). */
 export interface NotificationItem {
   id: number;
   /** REQUEST_SENT, NEW_REQUEST, ACCEPTED, DECLINED, CANCELLED_BY_*, EXPIRED*, REMINDER_24H_*, REMINDER_10M_* ... */

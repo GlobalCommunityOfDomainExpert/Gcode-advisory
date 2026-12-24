@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "local:setup": "node scripts/local/setup.mjs",
+    "local:dev": "node scripts/local/dev.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -10,15 +12,25 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --project unit",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build",
-    "mock:ords": "node dev/mock-ords.mjs"
+    "build-storybook": "storybook build"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@globalcommunityofdomainexpert/cashfree": "0.1.1",
+    "@globalcommunityofdomainexpert/db": "0.1.0",
+    "@globalcommunityofdomainexpert/http": "0.1.0",
+    "@globalcommunityofdomainexpert/rate-limit": "0.1.0",
+    "@globalcommunityofdomainexpert/session": "0.1.1",
+    "@globalcommunityofdomainexpert/storage": "0.1.0",
     "@microsoft/clarity": "^1.0.2",
+    "jose": "^6.2.19",
     "lucide-react": "^1.52.0",
     "next": "16.3.8",
+    "oracledb": "^26.1.0",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@storybook/addon-a11y": "^10.6.1",
@@ -28,6 +40,7 @@
     "@storybook/nextjs-vite": "^10.6.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/oracledb": "^26.0.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitest/browser-playwright": "^4",

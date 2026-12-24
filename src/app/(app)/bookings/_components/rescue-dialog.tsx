@@ -6,7 +6,7 @@ import { Button, Icon, Spinner } from "@/components/atoms";
 import { Banner, Modal } from "@/components/molecules";
 import { RescueConfirm, type RescuePick } from "./rescue-confirm";
 import { RescuePicker } from "./rescue-picker";
-import { ExpertCardView } from "../../directory/_components/expert-card";
+import { ExpertCardView } from "../../../(public)/directory/_components/expert-card";
 import { rescueExpertCard } from "@/lib/booking/rescue";
 import { cn } from "@/lib/cn";
 import { focusRing } from "@/lib/ui";
@@ -14,6 +14,7 @@ import { getRescueOptions, rebookRescue, refundRescue } from "@/lib/booking/clie
 import { fmtDay, fmtTime, rupees } from "@/lib/booking/time";
 import { useLoaded } from "@/lib/booking/use-loaded";
 import type { BookingView, RescueExpert } from "@/lib/booking/types";
+import { withBase } from "@/lib/base-path";
 
 interface Choice {
   serviceId: number;
@@ -127,7 +128,7 @@ function RescueForm({ booking, onClose, onDone }: { booking: BookingView; onClos
       footer={
         <div className="flex w-full flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Button variant="ghost" size="sm" loading={busy === "refund"} disabled={busy !== null} onClick={refund}>
-            I'd rather have my {rupees(booking.priceMinor)} back
+            I&apos;d rather have my {rupees(booking.priceMinor)} back
           </Button>
           <div className="flex items-center gap-3 sm:justify-end">
             {choice && <span className="text-small text-text-secondary hidden truncate sm:block">{choice.who} · {fmtDay(choice.startAt)}, {fmtTime(choice.startAt)}</span>}
@@ -144,7 +145,7 @@ function RescueForm({ booking, onClose, onDone }: { booking: BookingView; onClos
           <div>
             <p className="text-large text-text-primary font-bold">Your {rupees(booking.priceMinor)} is safe. Just pick a new time.</p>
             <p className="text-body text-text-secondary mt-1">
-              {first} can't make it. Choose another slot and you're set, with nothing more to pay.
+              {first} can&apos;t make it. Choose another slot and you&apos;re set, with nothing more to pay.
               {options && (
                 <>
                   {" "}Decide by <span className="text-text-primary font-semibold">{fmtDay(options.expiresAt)}, {fmtTime(options.expiresAt)}</span>.
@@ -203,7 +204,7 @@ function RescueForm({ booking, onClose, onDone }: { booking: BookingView; onClos
                         <p className="text-small text-success font-semibold">Same price, nothing to pay.</p>
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           {e.slug && (
-                            <a href={`/experts/${e.slug}`} target="_blank" rel="noopener noreferrer" className="text-small text-primary font-semibold underline-offset-2 hover:underline">
+                            <a href={withBase(`/experts/${e.slug}`)} target="_blank" rel="noopener noreferrer" className="text-small text-primary font-semibold underline-offset-2 hover:underline">
                               View full profile
                             </a>
                           )}

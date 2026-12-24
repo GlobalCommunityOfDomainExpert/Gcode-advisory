@@ -6,37 +6,43 @@ import { PageHeader } from "@/components/layout";
 import { Avatar, Badge, ButtonLink, Icon } from "@/components/atoms";
 import { Banner } from "@/components/molecules";
 import { SettingGroup, ValueLine, VisibilityTag } from "@/components/domain";
-import { ords } from "@/lib/server/ords";
 import { loadProfile } from "@/lib/server/profile";
+import { attempt } from "@/lib/server/attempt";
+import { profileService } from "@/server/modules/profile/profile.service";
 import { getSession } from "@/lib/server/session";
+import { sharedAuthPage } from "@/lib/server/env";
 import { ROLE_BY_NAME, ROLE_LABEL } from "@/lib/profile/types";
 import type { NotificationPrefs } from "@/lib/notifications/types";
-import type { PayoutAccount } from "@/lib/booking/types";
+import { notificationsService } from "@/server/modules/notifications/notifications.service";
+import { payoutService } from "@/server/modules/payout/payout.service";
 import { DangerZone } from "./_components/danger-zone";
+import { DeleteAccount } from "./_components/delete-account";
+import { isPostgres } from "@/server/db/dialect";
 import { NotificationSettings } from "./_components/notification-settings";
 import { PasswordReset } from "./_components/password-reset";
 import { PayoutAccountSettings } from "./_components/payout-settings";
 
 export const metadata: Metadata = { title: "Account settings" };
 
-interface Account {
-  name: string;
-  email: string;
-  phoneLast4: string | null;
-  phoneVerified: boolean;
-  deactivated: boolean;
-  memberSince: string;
-}
-
 /** Same structure as the wireframe: Account, then Preferences, then the Danger zone. Only what we actually collect or do today. */
 const SECTIONS = [
   { id: "account", label: "Account", group: "Account", icon: UserRound, desc: "The details you signed up with, and how you sign in.", visibility: true },
   { id: "payouts", label: "Payouts", group: "Account", icon: Wallet, desc: "Where GCODE sends your earnings.", visibility: true, expertOnly: true },
   { id: "notifications", label: "Notifications", group: "Preferences", icon: Bell, desc: "Choose how we reach you about bookings and reminders.", visibility: true },
-  { id: "danger", label: "Danger zone", group: "Danger zone", icon: TriangleAlert, desc: "Pause your account. Nothing is deleted.", visibility: false },
+  { id: "danger", label: "Danger zone", group: "Danger zone", icon: TriangleAlert, desc: "Pause your account, or delete it for good.", visibility: false },
 ] as const satisfies readonly { id: string; label: string; group: string; icon: LucideIcon; desc: string; visibility: boolean; expertOnly?: boolean }[];
 type SectionId = (typeof SECTIONS)[number]["id"];
 const GROUPS = ["Account", "Preferences", "Danger zone"];
+
+/** The notification settings straight from the service; a failure shows the page's "couldn't load" banner. */
+async function loadNotificationPrefs(userId: string): Promise<{ ok: true; data: NotificationPrefs } | { ok: false }> {
+  try {
+    return { ok: true, data: await notificationsService.prefs(userId) };
+  } catch (err) {
+    console.error("[settings] notification prefs", (err as Error).message?.split("\n")[0]);
+    return { ok: false };
+  }
+}
 
 const since = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
@@ -54,10 +60,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const current = sections.find((s) => s.id === raw) ?? sections[0];
   const role = ROLE_BY_NAME[session.roleName];
   const [res, loaded, prefs, payoutAccount] = await Promise.all([
-    ords<Account>("/profiles/account", { token: session.token }),
+    attempt(() => profileService.account(session.userId), "settings"),
     role ? loadProfile({ session, role }) : null,
-    current.id === "notifications" ? ords<NotificationPrefs>("/notifications/prefs", { token: session.token }) : null,
-    current.id === "payouts" && isExpert ? ords<PayoutAccount>("/payouts/account", { token: session.token }) : null,
+    current.id === "notifications" ? loadNotificationPrefs(session.userId) : null,
+    current.id === "payouts" && isExpert ? attempt(() => payoutService.account(session.userId), "settings") : null,
   ]);
 
   if (!res.ok) {
@@ -176,7 +182,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 )}
 
                 <SettingGroup title="Password" description="Use a strong password you don’t use elsewhere.">
-                  <PasswordReset email={a.email} />
+                  <PasswordReset href={sharedAuthPage("/forgot-password")} />
                 </SettingGroup>
 
               </div>
@@ -196,7 +202,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <Banner tone="danger">We couldn’t load your payout account. Please refresh the page in a moment.</Banner>
               ))}
 
-            {current.id === "danger" && <DangerZone deactivated={a.deactivated} />}
+            {current.id === "danger" && (
+              <>
+                <DangerZone deactivated={a.deactivated} />
+                {isPostgres() && <DeleteAccount />}
+              </>
+            )}
           </section>
         </div>
       </div>
