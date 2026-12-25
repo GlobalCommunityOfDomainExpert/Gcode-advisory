@@ -49,7 +49,11 @@ const SELECT = `
     JOIN gcode_users u ON u.user_id = p.user_id
     JOIN gcode_roles r ON r.role_id = u.role_id
     LEFT JOIN gcode_profile_private x ON x.user_id = u.user_id`;
-const ON_SHOW = "p.published = 'Y' AND p.completeness = 100";
+/**
+ * Published and complete. Plus profiles migrated from the old Oracle app (details.source = 'oracle'), whatever their completeness,
+ * as the experts directory does (directory.repository.ts), so these tabs are not empty before people finish their profiles.
+ */
+const ON_SHOW = "((p.published = 'Y' AND p.completeness = 100) OR p.details->>'source' = 'oracle')";
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const words = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : text(v) ? [text(v)] : []);
@@ -154,7 +158,7 @@ export const membersService = {
       }
       const rows = await query<Person & { total: number }>(
         db,
-        `SELECT x.*, count(*) OVER () AS total FROM (${SELECT} WHERE ${ON_SHOW}${where}) x ORDER BY x.published_at DESC, x.id LIMIT ${PAGE} OFFSET :skip`,
+        `SELECT x.*, count(*) OVER () AS total FROM (${SELECT} WHERE ${ON_SHOW}${where}) x ORDER BY x.published_at DESC NULLS LAST, x.id LIMIT ${PAGE} OFFSET :skip`,
         binds,
       );
       const items = rows.filter((p) => CATEGORY[p.role_name]);
